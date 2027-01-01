@@ -1,7 +1,7 @@
 package com.urntt.serverlist.compat.oneconfig;
 
 import cc.polyfrost.oneconfig.config.Config;
-import cc.polyfrost.oneconfig.config.annotations.Slider;
+import cc.polyfrost.oneconfig.config.annotations.Number;
 import cc.polyfrost.oneconfig.config.annotations.Switch;
 import cc.polyfrost.oneconfig.config.annotations.Text;
 import cc.polyfrost.oneconfig.config.data.Mod;
@@ -76,20 +76,21 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 			subcategory = OneConfigLabels.SECTION_RECONNECT)
 	public boolean autoReconnect = SettingValues.DEFAULTS.autoReconnect();
 
-	@Slider(
+	// Numbers instead of sliders, because OneConfig shows numbers outside of a slider's range as errors.
+	@Number(
 			name = OneConfigLabels.RECONNECT_DELAY,
 			description = OneConfigLabels.RECONNECT_DELAY_TOOLTIP,
 			subcategory = OneConfigLabels.SECTION_RECONNECT,
-			min = ReconnectRules.MIN_DELAY_SECONDS,
-			max = ReconnectRules.MAX_DELAY_SECONDS)
-	public int reconnectDelaySeconds = SettingValues.DEFAULTS.reconnectDelaySeconds();
+			min = 0.0F,
+			max = Float.MAX_VALUE)
+	public float reconnectDelaySeconds = (float) SettingValues.DEFAULTS.reconnectDelaySeconds();
 
-	@Slider(
+	@Number(
 			name = OneConfigLabels.RECONNECT_MAX_ATTEMPTS,
 			description = OneConfigLabels.RECONNECT_MAX_ATTEMPTS_TOOLTIP,
 			subcategory = OneConfigLabels.SECTION_RECONNECT,
-			min = ReconnectRules.MIN_MAX_ATTEMPTS,
-			max = ReconnectRules.MAX_MAX_ATTEMPTS)
+			min = -1.0F,
+			max = Integer.MAX_VALUE)
 	public int reconnectMaxAttempts = SettingValues.DEFAULTS.reconnectMaxAttempts();
 
 	/** The keywords as one text, separated by commas; OneConfig 0.2.2 has no list option. */
@@ -165,13 +166,14 @@ public final class ServerListOneConfig extends Config implements ServerListSetti
 	}
 
 	@Override
-	public int reconnectDelaySeconds() {
-		return ReconnectRules.clampDelaySeconds(this.reconnectDelaySeconds);
+	public double reconnectDelaySeconds() {
+		// Through the text, because a direct conversion would show 0.1 as 0.10000000149011612.
+		return ReconnectRules.validDelaySeconds(Double.parseDouble(Float.toString(this.reconnectDelaySeconds)));
 	}
 
 	@Override
 	public int reconnectMaxAttempts() {
-		return ReconnectRules.clampMaxAttempts(this.reconnectMaxAttempts);
+		return this.reconnectMaxAttempts;
 	}
 
 	@Override

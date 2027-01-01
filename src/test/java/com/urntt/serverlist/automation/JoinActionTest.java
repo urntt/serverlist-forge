@@ -54,9 +54,12 @@ class JoinActionTest {
 	}
 
 	@Test
-	void delaysHaveALimit() {
-		assertTrue(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", JoinAction.MAX_DELAY_SECONDS).isValid());
-		assertFalse(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", JoinAction.MAX_DELAY_SECONDS + 1).isValid());
-		assertFalse(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", -1).isValid());
+	void delaysAreNotNegative() {
+		for (double delay : new double[] {0, 0.05, 1_000_000}) {
+			assertTrue(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", delay).isValid(), "a delay of " + delay);
+		}
+		for (double delay : new double[] {-1, Double.NaN, Double.POSITIVE_INFINITY}) {
+			assertFalse(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", delay).isValid(), "a delay of " + delay);
+		}
 	}
 }

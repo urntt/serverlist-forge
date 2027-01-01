@@ -1,6 +1,7 @@
 package com.urntt.serverlist.gametest;
 
 import static com.urntt.serverlist.gametest.ClientGameTestContext.check;
+import static com.urntt.serverlist.gametest.ClientGameTestContext.checkEquals;
 
 import com.urntt.serverlist.ServerListMod;
 import com.urntt.serverlist.config.ConfigMode;
@@ -9,6 +10,8 @@ import com.urntt.serverlist.config.SettingValues;
 import com.urntt.serverlist.mixin.GuiMultiplayerAccessor;
 import com.urntt.serverlist.multiplayer.ServerSelectionListExt;
 import com.urntt.serverlist.serverinfo.ScrollArea;
+import com.urntt.serverlist.ui.ListSlider;
+import com.urntt.serverlist.ui.ListTextField;
 import com.urntt.serverlist.ui.RowWidget;
 import com.urntt.serverlist.ui.WidgetListScreen;
 import com.urntt.serverlist.ui.WidgetRowList;
@@ -22,12 +25,14 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiMultiplayer;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.ServerSelectionList;
 import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.resources.I18n;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import org.lwjgl.input.Keyboard;
 
 /**
  * What several tests need: settings, saved servers, and finding and pressing what is on the screen.
@@ -49,6 +54,8 @@ final class TestSupport {
 	static final List<String> NAMES = Collections.unmodifiableList(Arrays.asList("Alpha", "Bravo", "Charlie", "Delta", "Echo"));
 	/** Time to wait for something that must not happen. */
 	static final int NOTHING_HAPPENS_TICKS = 30;
+	/** Delay of automatic reconnecting in the tests: short, but long enough to press a button before it ends. */
+	static final int RECONNECT_DELAY_SECONDS = 5;
 	/** Vanilla joins a server when it is clicked twice within a quarter of a second, so clicks have to be further apart. */
 	private static final long DOUBLE_CLICK_MILLIS = 300;
 	private static final int SERVER_ICON_WIDTH = 32;
@@ -247,7 +254,7 @@ final class TestSupport {
 		context.moveCursor(center[0], center[1]);
 	}
 
-	private static int[] showButton(final ClientGameTestContext context, final GuiButton button) {
+	static int[] showButton(final ClientGameTestContext context, final GuiButton button) {
 		context.runOnClient(client -> {
 			if (client.currentScreen instanceof WidgetListScreen) {
 				WidgetRowList list = ((WidgetListScreen) client.currentScreen).list();
@@ -257,6 +264,42 @@ final class TestSupport {
 		context.waitForFrame();
 		return context.computeOnClient(
 				client -> new int[] {button.xPosition + button.width / 2, button.yPosition + button.height / 2});
+	}
+
+	/** The sliders in the open screen's list, from top to bottom. Each belongs to a number setting. */
+	static List<ListSlider> sliders(final ClientGameTestContext context) {
+		return context.computeOnClient(client -> buttons(client.currentScreen).stream()
+				.filter(ListSlider.class::isInstance).map(ListSlider.class::cast).collect(Collectors.toList()));
+	}
+
+	/** The text field of a number setting, which is the next widget in its slider's row. */
+	static GuiTextField numberField(final ClientGameTestContext context, final ListSlider slider) {
+		return context.computeOnClient(client -> {
+			List<RowWidget> widgets = ((WidgetListScreen) client.currentScreen).list().rows().stream()
+					.map(WidgetRowList.Row::widgets).filter(row -> row.contains(slider)).findFirst().orElseThrow(AssertionError::new);
+			return ((ListTextField) widgets.get(widgets.indexOf(slider) + 1)).field();
+		});
+	}
+
+	/** Replaces the text of a number setting like a player, and returns what its slider then shows. */
+	static String typeNumber(final ClientGameTestContext context, final int index, final String text) {
+		ListSlider slider = sliders(context).get(index);
+		showButton(context, slider);
+		GuiTextField field = numberField(context, slider);
+		clickField(context, field);
+		context.pressKey(Keyboard.KEY_END);
+		for (int i = context.computeOnClient(client -> field.getText().length()); i > 0; i--) {
+			context.pressKey(Keyboard.KEY_BACK);
+		}
+		context.typeText(text);
+		checkEquals(text, context.computeOnClient(client -> field.getText()), "text of the number setting");
+		return context.computeOnClient(client -> slider.displayString);
+	}
+
+	static void clickField(final ClientGameTestContext context, final GuiTextField field) {
+		int[] center = context.computeOnClient(
+				client -> new int[] {field.xPosition + field.width / 2, field.yPosition + field.height / 2});
+		context.click(center[0], center[1], LEFT);
 	}
 
 	/** Checks that the visible buttons of a screen are inside of it and do not overlap each other. */
@@ -299,7 +342,7 @@ final class TestSupport {
 	static void waitForWorld(final ClientGameTestContext context, final TestServer server, final int logins) {
 		context.waitFor("login " + logins, client -> server.logins() >= logins);
 		context.waitFor("the server's world", client -> client.theWorld != null && client.thePlayer != null && client.currentScreen == null);
-		ClientGameTestContext.checkEquals(logins, server.logins(), "logins");
+		checkEquals(logins, server.logins(), "logins");
 	}
 
 	/** The value of a private field of a vanilla class. */

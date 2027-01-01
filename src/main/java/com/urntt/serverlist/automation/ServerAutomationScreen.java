@@ -1,11 +1,13 @@
 package com.urntt.serverlist.automation;
 
 import com.urntt.serverlist.ServerListMod;
-import com.urntt.serverlist.config.SettingKeys;
+import com.urntt.serverlist.Texts;
+import com.urntt.serverlist.config.NumberRules;
+import com.urntt.serverlist.config.Seconds;
 import com.urntt.serverlist.ui.ListButton;
-import com.urntt.serverlist.ui.ListSlider;
 import com.urntt.serverlist.ui.ListText;
 import com.urntt.serverlist.ui.ListTextField;
+import com.urntt.serverlist.ui.NumberInput;
 import com.urntt.serverlist.ui.RowWidget;
 import com.urntt.serverlist.ui.WidgetListScreen;
 import com.urntt.serverlist.ui.WidgetRowList;
@@ -36,12 +38,11 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 	private static final int GAP = 4;
 	private static final int SMALL_BUTTON_WIDTH = 20;
 	private static final int SMALL_BUTTON_STEP = SMALL_BUTTON_WIDTH + GAP;
-	private static final int DELAY_WIDTH = 102;
 	private static final int TYPE_WIDTH = WIDTH - 3 * SMALL_BUTTON_STEP;
-	private static final int VALUE_WIDTH = WIDTH - DELAY_WIDTH - GAP;
-	/** An action takes two lines of widgets, with a wider gap to the next action. */
-	private static final int ACTION_ROW_HEIGHT = 2 * BUTTON_HEIGHT + 3 * GAP;
-	private static final int SECOND_LINE_Y = BUTTON_HEIGHT + GAP / 2;
+	/** Distance between the lines of an action. */
+	private static final int LINE_STEP = BUTTON_HEIGHT + GAP / 2;
+	/** An action takes three lines of widgets, with a wider gap to the next action. */
+	private static final int ACTION_ROW_HEIGHT = 2 * LINE_STEP + BUTTON_HEIGHT + 2 * GAP;
 	private static final int FOOTER_BUTTON_WIDTH = 150;
 	private static final int FOOTER_BUTTON_SPACING = 8;
 
@@ -111,22 +112,24 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 		String hint = draft.type.usesSlot()
 				? I18n.format(AutomationKeys.SLOT_HINT, draft.type.slots())
 				: I18n.format(AutomationKeys.TEXT_HINT);
-		ListTextField value = new ListTextField(VALUE_WIDTH, JoinAction.MAX_TEXT_LENGTH, hint, draft.value(),
-				text -> draft.isValid(), text -> {
+		ListTextField value = new ListTextField(WIDTH, JoinAction.MAX_TEXT_LENGTH, hint, draft.value(),
+				text -> draft.isValueValid(), text -> {
 					draft.setValue(text);
 					this.updateDoneButton();
 				});
-		ListSlider delay = new ListSlider(DELAY_WIDTH, AutomationKeys.DELAY, AutomationKeys.DELAY + AutomationKeys.TOOLTIP, 0,
-				JoinAction.MAX_DELAY_SECONDS, draft.delaySeconds, seconds -> I18n.format(SettingKeys.SECONDS, seconds),
-				seconds -> draft.delaySeconds = seconds);
+		NumberInput delay = new NumberInput(WIDTH, NumberInput.WIDE_FIELD, AutomationKeys.DELAY,
+				AutomationKeys.DELAY + AutomationKeys.TOOLTIP, JoinAction.DELAY_SECONDS, Seconds::label, draft.delay, changed -> {
+					draft.delay = changed.text();
+					this.updateDoneButton();
+				});
 
-		return new WidgetRowList.Row(ACTION_ROW_HEIGHT)
+		WidgetRowList.Row row = new WidgetRowList.Row(ACTION_ROW_HEIGHT)
 				.add(type, 0, 0)
 				.add(up, TYPE_WIDTH + GAP, 0)
 				.add(down, TYPE_WIDTH + GAP + SMALL_BUTTON_STEP, 0)
 				.add(remove, TYPE_WIDTH + GAP + 2 * SMALL_BUTTON_STEP, 0)
-				.add(value, 0, SECOND_LINE_Y)
-				.add(delay, VALUE_WIDTH + GAP, SECOND_LINE_Y);
+				.add(value, 0, LINE_STEP);
+		return delay.addTo(row, 0, 2 * LINE_STEP);
 	}
 
 	private void addAction() {
@@ -146,7 +149,7 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 		this.list().showRow(this.list().rows().get(ROWS_BEFORE_ACTIONS + index));
 	}
 
-	/** The text field of an action, counted from 0. */
+	/** The text field for the value of an action, counted from 0. */
 	public ListTextField valueField(final int index) {
 		for (RowWidget widget : this.list().rows().get(ROWS_BEFORE_ACTIONS + index).widgets()) {
 			if (widget instanceof ListTextField) {
@@ -179,20 +182,21 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 	}
 
 	/**
-	 * An action being edited. The text and the slot are kept apart, so trying another type does not lose them.
+	 * An action being edited. The text and the slot are kept apart, so trying another type does not lose them. The delay
+	 * is kept as typed, because it need not be a valid number yet.
 	 */
 	private static final class ActionDraft {
 		private JoinAction.Type type = JoinAction.Type.SEND_TEXT;
 		private String text = "";
 		private String slot = "";
-		private int delaySeconds = 1;
+		private String delay = "1";
 
 		private ActionDraft() {
 		}
 
 		private ActionDraft(final JoinAction action) {
 			this.type = action.type();
-			this.delaySeconds = action.delaySeconds();
+			this.delay = NumberRules.format(action.delaySeconds());
 			this.setValue(action.value());
 		}
 
@@ -208,12 +212,16 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 			}
 		}
 
+		private boolean isValueValid() {
+			return this.type.accepts(Texts.strip(this.value()));
+		}
+
 		private boolean isValid() {
 			return this.toAction().isValid();
 		}
 
 		private JoinAction toAction() {
-			return new JoinAction(this.type, this.value(), this.delaySeconds);
+			return new JoinAction(this.type, this.value(), JoinAction.DELAY_SECONDS.parse(this.delay).orElse(Double.NaN));
 		}
 	}
 }

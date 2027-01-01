@@ -14,6 +14,8 @@ import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerSession;
 import com.urntt.serverlist.config.ConfigMode;
 import com.urntt.serverlist.config.ReconnectRules;
+import com.urntt.serverlist.config.Seconds;
+import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
 import com.urntt.serverlist.reconnect.ReconnectControls;
 import com.urntt.serverlist.reconnect.ReconnectKeywords;
@@ -39,6 +41,7 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import net.minecraftforge.fml.client.FMLClientHandler;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import org.lwjgl.input.Keyboard;
 
 /**
  * The Reconnect button and automatic reconnecting, with a server that kicks the player, refuses logins or stops.
@@ -46,7 +49,7 @@ import net.minecraftforge.fml.relauncher.ReflectionHelper;
 final class ReconnectGameTest implements ClientGameTest {
 	private static final String RESTART = "Server is restarting, please come back soon";
 	private static final String BAN = "You are banned from this server";
-	private static final int DELAY_TICKS = 20 * ReconnectRules.MIN_DELAY_SECONDS;
+	private static final int DELAY_TICKS = Seconds.TICKS_PER_SECOND * TestSupport.RECONNECT_DELAY_SECONDS;
 	/** Makes the client run this many times as many ticks, to shorten the countdowns. */
 	private static final float FAST = 5;
 	private static final int ACCEPT_TIMEOUT_MILLIS = 10_000;
@@ -67,11 +70,13 @@ final class ReconnectGameTest implements ClientGameTest {
 	public void run() {
 		TestSupport.resetConfig(this.context);
 		this.context.setWindow(TestSupport.WINDOW_WIDTH, TestSupport.WINDOW_HEIGHT, TestSupport.ROOMY_GUI_SCALE);
-		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(ReconnectRules.MIN_DELAY_SECONDS));
+		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS));
 		this.checkReasonStoredBeforeClosing();
 		this.checkChineseReason();
 		this.checkClosedByServer();
 		this.checkFailureAtOnce();
+		this.checkStopWhileConnecting();
+		this.checkUnlimited();
 		try (TestServer testServer = new TestServer()) {
 			this.server = testServer;
 			this.data = testServer.serverData("Local");
@@ -79,6 +84,7 @@ final class ReconnectGameTest implements ClientGameTest {
 			this.checkOtherReason();
 			this.checkStop();
 			this.checkOverride();
+			this.checkAtOnce();
 			this.checkSwitches();
 			this.checkGivingUp();
 			this.checkSmallScreen();
@@ -135,12 +141,7 @@ final class ReconnectGameTest implements ClientGameTest {
 			silent.setSoTimeout(ACCEPT_TIMEOUT_MILLIS);
 			TestSupport.connect(this.context, new ServerData(
 					"Silent", silent.getInetAddress().getHostAddress() + ":" + silent.getLocalPort(), false));
-			try (Socket connection = silent.accept()) {
-				this.context.waitTicks(10);
-				// With unread data left, closing would reset the connection instead of ending it.
-				int unread = connection.getInputStream().available();
-				checkEquals((long) unread, connection.getInputStream().skip(unread), "bytes read before closing the connection");
-			}
+			this.closeWithoutReason(silent);
 			GuiDisconnected screen = waitForScreen(this.context, GuiDisconnected.class);
 			IChatComponent shown = TestSupport.field(GuiDisconnected.class, screen, "message");
 			checkEquals(this.context.computeOnClient(client -> I18n.format("disconnect.endOfStream")), shown.getUnformattedText(),
@@ -165,6 +166,96 @@ final class ReconnectGameTest implements ClientGameTest {
 			return connecting;
 		});
 		waitForScreen(this.context, GuiDisconnected.class);
+	}
+
+	private void closeWithoutReason(final ServerSocket server) throws IOException {
+		try (Socket connection = server.accept()) {
+			this.context.waitTicks(10);
+			// With unread data left, closing would reset the connection instead of ending it.
+			int unread = connection.getInputStream().available();
+			checkEquals((long) unread, connection.getInputStream().skip(unread), "bytes read before closing the connection");
+		}
+	}
+
+	/** Escape also works while an attempt is connecting, here to a server that answers nothing. */
+	private void checkStopWhileConnecting() {
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setAutoReconnect(true);
+			ServerListMod.config().setReconnectDelaySeconds(0);
+		});
+		try (ServerSocket silent = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+			silent.setSoTimeout(ACCEPT_TIMEOUT_MILLIS);
+			TestSupport.connect(this.context, new ServerData(
+					"Silent", silent.getInetAddress().getHostAddress() + ":" + silent.getLocalPort(), false));
+			this.closeWithoutReason(silent);
+			this.context.waitFor("an automatic attempt", client -> client.currentScreen instanceof GuiConnecting && isAutomatic());
+			try (Socket attempt = silent.accept()) {
+				this.context.waitTicks(10);
+				check(attempt.isConnected() && TestSupport.screen(this.context) instanceof GuiConnecting, "the attempt ended by itself");
+				this.context.pressKey(Keyboard.KEY_ESCAPE);
+				this.context.waitTicks(10);
+				check(TestSupport.screen(this.context) instanceof GuiConnecting, "Escape ended the attempt instead of the ones after it");
+			}
+			this.checkStopped("while connecting");
+		} catch (IOException e) {
+			throw new AssertionError(e);
+		}
+		this.resetReconnecting();
+	}
+
+	/** The screen stays, and says that automatic reconnecting was stopped. */
+	private GuiDisconnected checkStopped(final String when) {
+		GuiDisconnected last = waitForScreen(this.context, GuiDisconnected.class);
+		this.context.atSpeed(FAST, () -> this.context.waitTicks(DELAY_TICKS + TestSupport.NOTHING_HAPPENS_TICKS));
+		checkEquals(last, TestSupport.screen(this.context), "screen some time after pressing Escape " + when);
+		this.checkNoCountdown("after pressing Escape " + when);
+		this.checkEnded(ReconnectControls.STOPPED_KEY);
+		return last;
+	}
+
+	private void resetReconnecting() {
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setAutoReconnect(false);
+			ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS);
+			ServerListMod.config().setReconnectMaxAttempts(ReconnectRules.DEFAULT_MAX_ATTEMPTS);
+		});
+		this.context.setScreen(GuiMainMenu::new);
+	}
+
+	/**
+	 * Without a limit and a delay, attempts go on for longer than the slider allows, until the player presses Escape.
+	 * The player's own attempt starts again.
+	 */
+	private void checkUnlimited() {
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setAutoReconnect(true);
+			ServerListMod.config().setReconnectMaxAttempts(-1);
+		});
+		String unlimited = this.context.computeOnClient(client -> I18n.format(SettingKeys.UNLIMITED));
+		TestSupport.connect(this.context, new ServerData("Offline", CLOSED_ADDRESS, false));
+		waitForScreen(this.context, GuiDisconnected.class);
+		this.checkCountdown(1, unlimited);
+		TestSupport.hoverButton(this.context, this.controls().stopButton());
+		this.context.takeScreenshot("reconnect-unlimited");
+		this.context.pressKey(Keyboard.KEY_ESCAPE);
+		this.context.waitForFrame();
+		this.checkNoCountdown("after pressing Escape");
+		this.checkEnded(ReconnectControls.STOPPED_KEY);
+
+		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(0));
+		int beyond = ReconnectRules.MAX_ATTEMPTS.sliderMax() + 5;
+		long start = System.currentTimeMillis();
+		clickButton(this.context, this.controls().reconnectButton());
+		this.context.atSpeed(FAST, () -> this.context.waitFor(beyond + " attempts",
+				client -> ServerSession.current() != null && ServerSession.current().nextAttempt() > beyond));
+		LOGGER.info("Made {} attempts without a delay in {} ms", beyond, System.currentTimeMillis() - start);
+		this.context.pressKey(Keyboard.KEY_ESCAPE);
+		GuiDisconnected last = this.checkStopped("between attempts without a delay");
+		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS));
+		clickButton(this.context, this.controls().reconnectButton());
+		this.waitForNewScreen(last);
+		this.checkCountdown(1, unlimited);
+		this.resetReconnecting();
 	}
 
 	/**
@@ -249,6 +340,38 @@ final class ReconnectGameTest implements ClientGameTest {
 		this.kick(RESTART);
 		this.checkCountdown(1, ReconnectRules.DEFAULT_MAX_ATTEMPTS);
 		this.override(ReconnectOverride.FOLLOW);
+	}
+
+	/**
+	 * Without a delay, the client reconnects as soon as it shows the disconnected screen. With no attempts allowed, it
+	 * never does.
+	 */
+	private void checkAtOnce() {
+		this.reconnectByButton();
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setAutoReconnect(true);
+			ServerListMod.config().setReconnectDelaySeconds(0);
+		});
+		int logins = this.server.logins();
+		long start = System.currentTimeMillis();
+		this.server.kick(RESTART);
+		TestSupport.waitForWorld(this.context, this.server, logins + 1);
+		long millis = System.currentTimeMillis() - start;
+		LOGGER.info("Back on the server {} ms after the kick, with a delay of 0 s", millis);
+		check(millis < 1000 * TestSupport.RECONNECT_DELAY_SECONDS / 2, "a delay of 0 s took " + millis + " ms");
+		check(this.automatic(), "the reconnect without a delay should count as automatic");
+
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS);
+			ServerListMod.config().setReconnectMaxAttempts(0);
+		});
+		this.kick(RESTART);
+		this.checkNoCountdown("with no attempts allowed");
+		check(this.controls().stopButton() == null, "there should be nothing to stop with no attempts allowed");
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setReconnectMaxAttempts(ReconnectRules.DEFAULT_MAX_ATTEMPTS);
+			ServerListMod.config().setAutoReconnect(false);
+		});
 	}
 
 	private void override(final ReconnectOverride override) {
@@ -399,7 +522,11 @@ final class ReconnectGameTest implements ClientGameTest {
 	}
 
 	private boolean automatic() {
-		return this.context.computeOnClient(client -> ServerSession.current().automatic());
+		return this.context.computeOnClient(client -> isAutomatic());
+	}
+
+	private static boolean isAutomatic() {
+		return ServerSession.current() != null && ServerSession.current().automatic();
 	}
 
 	private ReconnectControls controls() {
@@ -408,13 +535,13 @@ final class ReconnectGameTest implements ClientGameTest {
 	}
 
 	/** The button counts down to the attempt with this number, and another button can stop that. */
-	private void checkCountdown(final int attempt, final int maxAttempts) {
+	private void checkCountdown(final int attempt, final Object maxAttempts) {
 		ReconnectControls controls = this.controls();
 		check(controls != null && controls.stopButton() != null, "automatic reconnecting should apply");
 		String label = this.context.computeOnClient(client -> controls.reconnectButton().displayString);
 		List<String> possible = this.context.computeOnClient(client -> {
 			List<String> labels = new java.util.ArrayList<>();
-			for (int seconds = 1; seconds <= ReconnectRules.MIN_DELAY_SECONDS; seconds++) {
+			for (int seconds = 1; seconds <= TestSupport.RECONNECT_DELAY_SECONDS; seconds++) {
 				labels.add(I18n.format(ReconnectControls.COUNTDOWN_KEY, seconds, attempt, maxAttempts));
 			}
 			return labels;

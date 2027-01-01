@@ -2,9 +2,11 @@ package com.urntt.serverlist.mixin;
 
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
 import com.urntt.serverlist.reconnect.ReconnectControls;
+import com.urntt.serverlist.ui.WidgetListScreen;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.util.IChatComponent;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -48,6 +50,14 @@ abstract class GuiDisconnectedMixin extends GuiScreen implements DisconnectedScr
 	private void serverlist$pressReconnectButton(final GuiButton button, final CallbackInfo ci) {
 		if (this.serverlist$reconnectControls != null) {
 			this.serverlist$reconnectControls.buttonPressed(button);
+		}
+	}
+
+	@Inject(method = "drawScreen", at = @At("TAIL"))
+	private void serverlist$drawTooltip(final int mouseX, final int mouseY, final float partialTicks, final CallbackInfo ci) {
+		if (this.serverlist$reconnectControls != null && this.serverlist$reconnectControls.hoversStopButton()) {
+			this.drawHoveringText(this.fontRendererObj.listFormattedStringToWidth(
+					I18n.format(ReconnectControls.STOP_TOOLTIP_KEY), WidgetListScreen.TOOLTIP_WIDTH), mouseX, mouseY);
 		}
 	}
 

@@ -72,10 +72,19 @@ In custom mode, every feature that changes vanilla behavior can be turned off. A
 | Skip Reverse DNS for IPs | `skipReverseDnsForIpAddresses` |
 | Reconnect Button | `reconnectButton` |
 | Auto-Reconnect (off by default) | `autoReconnect` |
-| Delay (10 seconds; 5 to 300) | `reconnectDelaySeconds` |
-| Attempts (20; 1 to 100) | `reconnectMaxAttempts` |
+| Delay (10 seconds) | `reconnectDelaySeconds` |
+| Attempts (20) | `reconnectMaxAttempts` |
 | Reconnect Keywords | `reconnectKeywords` |
 | Join Actions | `joinActions` |
+
+Numbers have a slider for the usual values and a text box next to it that takes any number, also outside of the slider's range. Text that cannot be used turns red and is not saved.
+
+| Number | Decimals | 0 | Negative |
+| --- | --- | --- | --- |
+| Delay | Yes, as precise as a game tick (0.05 seconds) | Reconnect at once | Not possible |
+| Attempts | No | Never reconnect automatically | Never give up |
+
+OneConfig shows both as number boxes without a slider. Its boxes do not take a minus sign: for unlimited attempts, enter 0 and press the box's down arrow.
 
 ### Reconnecting and join actions
 
@@ -87,7 +96,7 @@ Some servers do not allow reconnecting or acting automatically. Check a server's
 - The disconnect reason contains one of the reconnect keywords. Upper and lower case do not matter, and vanilla's own messages also match in English, whatever language the game uses. The defaults cover timeouts, broken connections and server restarts, but not kicks or bans.
 - The attempts are not used up. They count from the start again after one minute on the server.
 
-The disconnected screen shows the countdown. Press the button to reconnect right away, or stop automatic reconnecting. Leaving a server yourself never reconnects. Servers that you joined through Direct Connect or the `--server` launch argument can be reconnected to as well.
+The disconnected screen shows the countdown. Press the button to reconnect right away, or stop automatic reconnecting. Escape stops it too, also while an attempt is connecting, which is the only way if you set a delay of 0. Be careful with very short delays and unlimited attempts: servers may throttle or ban players who reconnect too quickly. Leaving a server yourself never reconnects. Servers that you joined through Direct Connect or the `--server` launch argument can be reconnected to as well.
 
 **Settings for one server.** Select the server, press **Edit**, then **Auto-Reconnect & Join Actions...**:
 
@@ -100,6 +109,8 @@ The disconnected screen shows the countdown. Press the button to reconnect right
 | Send Command or Chat | Sends the text. Text that starts with `/` is sent as a command. | The world is shown. |
 | Use Hotbar Item | Switches to hotbar slot 1 to 9 and uses the item once. | The slot has an item and no menu is open. |
 | Click Menu Slot | Left-clicks a slot of the open menu. Slots are counted from the top left, row by row, starting at 1. | The server opened a menu and the slot has an item. |
+
+The wait takes any number of seconds from 0, which runs the action at once, and can have decimals.
 
 If an action is not possible within ten seconds, it and the actions after it are skipped, and a chat message that only you can see says so. The actions run once per connection: being moved to another server of the same network does not start them again.
 
@@ -279,10 +290,19 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 | IP 地址跳过反向 DNS | `skipReverseDnsForIpAddresses` |
 | 重新连接按钮 | `reconnectButton` |
 | 自动重连（默认关闭） | `autoReconnect` |
-| 重连间隔（10 秒，可设为 5 到 300 秒） | `reconnectDelaySeconds` |
-| 重连次数（20 次，可设为 1 到 100 次） | `reconnectMaxAttempts` |
+| 重连间隔（10 秒） | `reconnectDelaySeconds` |
+| 重连次数（20 次） | `reconnectMaxAttempts` |
 | 重连关键词 | `reconnectKeywords` |
 | 进服动作 | `joinActions` |
+
+数值设置的左侧是滑块，用于选择常用数值；右侧是输入框，可以填写任意数值，不受滑块范围限制。无法使用的内容会变红，并且不会保存。
+
+| 数值 | 小数 | 0 | 负数 |
+| --- | --- | --- | --- |
+| 重连间隔 | 可以，精确到一个游戏刻（0.05 秒） | 立即重连 | 不可用 |
+| 重连次数 | 不可用 | 不自动重连 | 无限次 |
+
+OneConfig 中的这两项只有数字输入框，没有滑块。它的输入框无法输入负号：要设为无限次，请先填写 0，再按一次输入框旁的向下箭头。
 
 ### 断线重连与进服动作
 
@@ -294,7 +314,7 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 - 断开原因包含任意一个重连关键词。匹配时不区分大小写；无论游戏使用哪种语言，原版自己的提示都可以用英文关键词匹配。默认的关键词包括超时、连接中断和服务器重启，不包括被踢出或封禁。
 - 重连次数还没有用完。在服务器中停留一分钟后会重新计数。
 
-断开连接的界面会显示倒计时。按下按钮可以立即重新连接，也可以停止自动重连。自己主动离开服务器时不会重连。通过“直接连接”或启动参数 `--server` 加入的服务器也可以重新连接。
+断开连接的界面会显示倒计时。按下按钮可以立即重新连接，也可以停止自动重连。按 Esc 同样可以停止，正在重新连接时也有效；如果把重连间隔设为 0，这是唯一的停止方法。请谨慎使用很短的间隔和无限次重连：重连太频繁可能会被服务器限流或封禁。自己主动离开服务器时不会重连。通过“直接连接”或启动参数 `--server` 加入的服务器也可以重新连接。
 
 **单个服务器的设置**：选中服务器，依次按下**编辑**和**自动重连与进服动作…**：
 
@@ -307,6 +327,8 @@ OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig �
 | 发送命令或聊天 | 发送文字。以 `/` 开头的文字会作为命令发送。 | 世界已显示。 |
 | 使用快捷栏物品 | 切换到快捷栏的第 1 到 9 格，并使用一次其中的物品。 | 格子中有物品，且没有打开菜单。 |
 | 点击菜单格子 | 左键点击已打开菜单中的格子。格子从左上角开始逐行编号，第一个为 1。 | 服务器打开了菜单，且格子中有物品。 |
+
+等待时间可以是 0 或更大的任意秒数，也可以是小数；0 表示立即执行。
 
 如果某个动作在十秒内无法执行，它和之后的动作都会被跳过，并在聊天栏显示一条只有你能看到的提示。每次连接只执行一次动作：在同一个服务器网络中被转移到另一个服务器时，不会重新执行。
 

@@ -38,6 +38,8 @@ public final class SettingKeys {
 
 	/** A duration in seconds, with the number as its argument. */
 	public static final String SECONDS = PREFIX + "seconds";
+	/** Shown instead of a number that is negative because there is no limit. */
+	public static final String UNLIMITED = PREFIX + "unlimited";
 	/** Vanilla's name of its Controls screen. */
 	public static final String CONTROLS = "options.controls";
 	/** Suffix of the key that describes a setting or mode, shown as its tooltip. */

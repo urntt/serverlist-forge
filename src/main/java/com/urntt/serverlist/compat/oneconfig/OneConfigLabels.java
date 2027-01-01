@@ -43,10 +43,14 @@ public final class OneConfigLabels {
 			+ "automatic reconnecting.";
 	/** Only on OneConfig's page; the configuration screen shows the unit next to the value instead. */
 	public static final String RECONNECT_DELAY = "Delay in Seconds";
-	public static final String RECONNECT_DELAY_TOOLTIP = "How long to wait before each automatic attempt.";
+	public static final String RECONNECT_DELAY_TOOLTIP = "How long to wait before each automatic attempt. Decimals "
+			+ "are possible, and 0 reconnects at once. Servers may throttle or ban players who reconnect too quickly. Escape "
+			+ "stops automatic reconnecting, also while an attempt is connecting.";
 	public static final String RECONNECT_MAX_ATTEMPTS = "Attempts";
+	/** Only on OneConfig's page: its number fields ignore the minus key, but their arrows go below zero. */
 	public static final String RECONNECT_MAX_ATTEMPTS_TOOLTIP = "How many automatic attempts in a row to make before giving "
-			+ "up. The count starts again after one minute on the server.";
+			+ "up. 0 makes none, and -1, one step down from 0 with the arrow, never gives up. The count starts again after one "
+			+ "minute on the server.";
 	public static final String RECONNECT_KEYWORDS = "Reconnect Keywords";
 	/** Only on OneConfig's page, which edits the list as one text. */
 	public static final String RECONNECT_KEYWORDS_TOOLTIP = "The words a disconnect reason must contain for automatic "
@@ -86,7 +90,6 @@ public final class OneConfigLabels {
 		translated.put(SettingKeys.AUTO_RECONNECT + SettingKeys.TOOLTIP, AUTO_RECONNECT_TOOLTIP);
 		translated.put(SettingKeys.RECONNECT_DELAY + SettingKeys.TOOLTIP, RECONNECT_DELAY_TOOLTIP);
 		translated.put(SettingKeys.RECONNECT_MAX_ATTEMPTS, RECONNECT_MAX_ATTEMPTS);
-		translated.put(SettingKeys.RECONNECT_MAX_ATTEMPTS + SettingKeys.TOOLTIP, RECONNECT_MAX_ATTEMPTS_TOOLTIP);
 		translated.put(SettingKeys.RECONNECT_KEYWORDS, RECONNECT_KEYWORDS);
 		translated.put(SettingKeys.JOIN_ACTIONS, JOIN_ACTIONS);
 		translated.put(SettingKeys.JOIN_ACTIONS + SettingKeys.TOOLTIP, JOIN_ACTIONS_TOOLTIP);

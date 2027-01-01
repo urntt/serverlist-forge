@@ -3,11 +3,14 @@ package com.urntt.serverlist.reconnect;
 import com.urntt.serverlist.ServerListMod;
 import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerSession;
+import com.urntt.serverlist.config.ReconnectRules;
+import com.urntt.serverlist.config.Seconds;
 import com.urntt.serverlist.config.ServerListSettings;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.multiplayer.GuiConnecting;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.IChatComponent;
 
@@ -17,12 +20,15 @@ import net.minecraft.util.IChatComponent;
  *
  * <p>Automatic reconnecting starts when it is on, for the server or for all servers, and the disconnect reason contains
  * one of the keywords. The same applies when an attempt fails, so it also ends when the server answers with another
- * reason, such as a ban, and in any case after the set number of attempts in a row.
+ * reason, such as a ban, and in any case after the set number of attempts in a row. The player can stop it with a button
+ * or with Escape. With a delay of 0 this screen is only shown for a moment, so Escape also works while an attempt is
+ * connecting.
  */
 public final class ReconnectControls {
 	public static final String RECONNECT_KEY = "serverlist.reconnect";
 	public static final String COUNTDOWN_KEY = RECONNECT_KEY + ".countdown";
 	public static final String STOP_KEY = RECONNECT_KEY + ".stop";
+	public static final String STOP_TOOLTIP_KEY = STOP_KEY + ".tooltip";
 	public static final String STOPPED_KEY = RECONNECT_KEY + ".stopped";
 	public static final String GAVE_UP_KEY = RECONNECT_KEY + ".gaveUp";
 
@@ -31,7 +37,6 @@ public final class ReconnectControls {
 	private static final int STOP_BUTTON_ID = 0x5E02;
 	/** Distance between the tops of two rows of buttons, as in vanilla's menus. */
 	private static final int ROW_HEIGHT = 24;
-	private static final int TICKS_PER_SECOND = 20;
 
 	private final Minecraft minecraft;
 	private final ServerSession session;
@@ -40,8 +45,9 @@ public final class ReconnectControls {
 	private final GuiButton reconnectButton;
 	/** {@code null} if automatic reconnecting does not apply. */
 	private final GuiButton stopButton;
-	/** Ticks until the next automatic attempt; 0 when none is planned. */
-	private int countdownTicks;
+	/** Whether an automatic attempt follows once the countdown ends. */
+	private boolean attemptPlanned;
+	private long countdownTicks;
 
 	private ReconnectControls(
 			final Minecraft minecraft, final ServerSession session, final GuiScreen parent, final ServerListSettings settings,
@@ -50,11 +56,14 @@ public final class ReconnectControls {
 		this.session = session;
 		this.parent = parent;
 		this.maxAttempts = settings.reconnectMaxAttempts();
-		boolean attemptsLeft = session.nextAttempt() <= this.maxAttempts;
-		this.countdownTicks = automatic && attemptsLeft ? settings.reconnectDelaySeconds() * TICKS_PER_SECOND : 0;
+		boolean attemptsLeft = ReconnectRules.allowsAttempt(this.maxAttempts, session.nextAttempt());
+		this.attemptPlanned = automatic && attemptsLeft && !session.automaticStopped();
+		this.countdownTicks = Seconds.toTicks(settings.reconnectDelaySeconds());
 		this.reconnectButton = new GuiButton(RECONNECT_BUTTON_ID, 0, 0, "");
 		this.stopButton = automatic ? new GuiButton(STOP_BUTTON_ID, 0, 0, I18n.format(STOP_KEY)) : null;
-		if (automatic && !attemptsLeft) {
+		if (automatic && session.automaticStopped()) {
+			this.endAutomatic(I18n.format(STOPPED_KEY));
+		} else if (automatic && !attemptsLeft) {
 			this.endAutomatic(I18n.format(GAVE_UP_KEY, this.maxAttempts));
 		}
 		this.updateLabel();
@@ -74,6 +83,7 @@ public final class ReconnectControls {
 			return null;
 		}
 		boolean automatic = ServerAutomation.of(session.server()).reconnect().resolve(settings.autoReconnect())
+				&& settings.reconnectMaxAttempts() != 0
 				&& ReconnectKeywords.matches(reason, settings.reconnectKeywords());
 		if (!automatic && !settings.reconnectButton()) {
 			return null;
@@ -102,9 +112,9 @@ public final class ReconnectControls {
 	}
 
 	public void tick() {
-		if (this.countdownTicks > 0) {
-			if (--this.countdownTicks == 0) {
-				this.session.reconnect(this.minecraft, this.parent, true);
+		if (this.attemptPlanned) {
+			if (--this.countdownTicks <= 0) {
+				this.reconnect();
 			} else {
 				this.updateLabel();
 			}
@@ -120,6 +130,21 @@ public final class ReconnectControls {
 		}
 	}
 
+	/** Stops automatic reconnecting if {@code screen} is part of it. Vanilla ignores every key on these screens. */
+	public static void escapePressed(final GuiScreen screen) {
+		if (screen instanceof DisconnectedScreenExt) {
+			ReconnectControls controls = ((DisconnectedScreenExt) screen).serverlist$reconnectControls();
+			if (controls != null && controls.attemptPlanned) {
+				controls.stop();
+			}
+		} else if (screen instanceof GuiConnecting) {
+			ServerSession session = ServerSession.current();
+			if (session != null && session.automatic()) {
+				session.stopAutomatic();
+			}
+		}
+	}
+
 	/** The Reconnect button, which also shows the countdown. */
 	public GuiButton reconnectButton() {
 		return this.reconnectButton;
@@ -130,15 +155,20 @@ public final class ReconnectControls {
 		return this.stopButton;
 	}
 
+	/** Whether the mouse is over the stop button while that can be pressed. */
+	public boolean hoversStopButton() {
+		return this.stopButton != null && this.stopButton.enabled && this.stopButton.isMouseOver();
+	}
+
 	/** Pressing the button during the countdown makes the planned attempt right away. */
 	private void reconnect() {
-		boolean automatic = this.countdownTicks > 0;
-		this.countdownTicks = 0;
+		boolean automatic = this.attemptPlanned;
+		this.attemptPlanned = false;
 		this.session.reconnect(this.minecraft, this.parent, automatic);
 	}
 
 	private void stop() {
-		this.countdownTicks = 0;
+		this.attemptPlanned = false;
 		this.endAutomatic(I18n.format(STOPPED_KEY));
 		this.updateLabel();
 	}
@@ -150,9 +180,9 @@ public final class ReconnectControls {
 	}
 
 	private void updateLabel() {
-		int seconds = (this.countdownTicks + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND;
-		this.reconnectButton.displayString = this.countdownTicks > 0
-				? I18n.format(COUNTDOWN_KEY, seconds, this.session.nextAttempt(), this.maxAttempts)
+		long seconds = (this.countdownTicks + Seconds.TICKS_PER_SECOND - 1) / Seconds.TICKS_PER_SECOND;
+		this.reconnectButton.displayString = this.attemptPlanned
+				? I18n.format(COUNTDOWN_KEY, seconds, this.session.nextAttempt(), ReconnectRules.maxAttemptsLabel(this.maxAttempts))
 				: I18n.format(RECONNECT_KEY);
 	}
 }

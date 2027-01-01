@@ -3,8 +3,8 @@ package com.urntt.serverlist.config;
 import com.urntt.serverlist.ServerListMod;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import com.urntt.serverlist.ui.ListButton;
-import com.urntt.serverlist.ui.ListSlider;
 import com.urntt.serverlist.ui.ListText;
+import com.urntt.serverlist.ui.NumberInput;
 import com.urntt.serverlist.ui.RowWidget;
 import com.urntt.serverlist.ui.WidgetListScreen;
 import com.urntt.serverlist.ui.WidgetRowList;
@@ -15,8 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.IntConsumer;
-import java.util.function.IntFunction;
+import java.util.function.DoubleConsumer;
+import java.util.function.DoubleFunction;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiScreen;
@@ -80,12 +80,11 @@ public final class ServerListConfigScreen extends WidgetListScreen {
 		rows.add(header(SettingKeys.SECTION_RECONNECT));
 		rows.add(this.toggle(SettingKeys.RECONNECT_BUTTON, shown.reconnectButton(), editable, this.config::setReconnectButton));
 		rows.add(this.toggle(SettingKeys.AUTO_RECONNECT, shown.autoReconnect(), editable, this.config::setAutoReconnect));
-		rows.add(this.slider(SettingKeys.RECONNECT_DELAY, ReconnectRules.MIN_DELAY_SECONDS, ReconnectRules.MAX_DELAY_SECONDS,
-				shown.reconnectDelaySeconds(), editable, seconds -> I18n.format(SettingKeys.SECONDS, seconds),
-				this.config::setReconnectDelaySeconds));
-		rows.add(this.slider(SettingKeys.RECONNECT_MAX_ATTEMPTS, ReconnectRules.MIN_MAX_ATTEMPTS,
-				ReconnectRules.MAX_MAX_ATTEMPTS, shown.reconnectMaxAttempts(), editable, Integer::toString,
-				this.config::setReconnectMaxAttempts));
+		rows.add(this.number(SettingKeys.RECONNECT_DELAY, ReconnectRules.DELAY_SECONDS, shown.reconnectDelaySeconds(), editable,
+				Seconds::label, this.config::setReconnectDelaySeconds));
+		rows.add(this.number(SettingKeys.RECONNECT_MAX_ATTEMPTS, ReconnectRules.MAX_ATTEMPTS, shown.reconnectMaxAttempts(), editable,
+				attempts -> ReconnectRules.maxAttemptsLabel((int) attempts),
+				attempts -> this.config.setReconnectMaxAttempts((int) attempts)));
 		rows.add(this.option(SettingKeys.RECONNECT_KEYWORDS, ListButton.action(WIDTH, SettingKeys.RECONNECT_KEYWORDS,
 				SettingKeys.RECONNECT_KEYWORDS + SettingKeys.TOOLTIP,
 				() -> this.mc.displayGuiScreen(new ReconnectKeywordsScreen(this, this.config))).active(editable)));
@@ -120,12 +119,14 @@ public final class ServerListConfigScreen extends WidgetListScreen {
 		return this.option(key, ListButton.toggle(WIDTH, key, key + SettingKeys.TOOLTIP, value, setter).active(editable));
 	}
 
-	/** A slider with the caption and tooltip of {@link #toggle}. */
-	private WidgetRowList.Row slider(
-			final String key, final int min, final int max, final int value, final boolean editable,
-			final IntFunction<String> valueLabel, final IntConsumer setter) {
-		return this.option(key,
-				new ListSlider(WIDTH, key, key + SettingKeys.TOOLTIP, min, max, value, valueLabel, setter).active(editable));
+	/** A slider with the caption and tooltip of {@link #toggle}, and a text field for numbers the slider does not offer. */
+	private WidgetRowList.Row number(
+			final String key, final NumberRules rules, final double value, final boolean editable, final DoubleFunction<String> label,
+			final DoubleConsumer setter) {
+		NumberInput input = new NumberInput(WIDTH, NumberInput.WIDE_FIELD, key, key + SettingKeys.TOOLTIP, rules, label,
+				NumberRules.format(value), changed -> changed.number().ifPresent(setter)).active(editable);
+		this.options.put(key, input.slider());
+		return input.addTo(new WidgetRowList.Row(WidgetRowList.LINE_HEIGHT), 0, 0);
 	}
 
 	private WidgetRowList.Row option(final String key, final ListButton button) {

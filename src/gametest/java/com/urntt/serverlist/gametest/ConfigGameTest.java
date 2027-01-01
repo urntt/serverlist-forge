@@ -15,6 +15,7 @@ import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerAutomationScreen;
 import com.urntt.serverlist.compat.OneConfigBridge;
 import com.urntt.serverlist.config.ConfigMode;
+import com.urntt.serverlist.config.NumberRules;
 import com.urntt.serverlist.config.ReconnectKeywordsScreen;
 import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.config.ServerListConfig;
@@ -24,6 +25,7 @@ import com.urntt.serverlist.config.ServerListSettings;
 import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.config.SettingValues;
 import com.urntt.serverlist.ui.ListButton;
+import com.urntt.serverlist.ui.ListSlider;
 import com.urntt.serverlist.ui.WidgetListScreen;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,6 +39,7 @@ import java.util.stream.Collectors;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiControls;
 import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.I18n;
 import net.minecraftforge.fml.client.FMLClientHandler;
@@ -59,6 +62,9 @@ final class ConfigGameTest implements ClientGameTest {
 	 */
 	private static final int TOOLTIP_LINE_HEIGHT = 10;
 	private static final int TOOLTIP_MARGINS = 12;
+	/** The number settings of the configuration screen, from top to bottom. */
+	private static final int DELAY = 0;
+	private static final int ATTEMPTS = 1;
 
 	private final ClientGameTestContext context;
 	private final boolean oneConfigInstalled = Loader.isModLoaded(OneConfigBridge.MOD_ID);
@@ -78,6 +84,7 @@ final class ConfigGameTest implements ClientGameTest {
 		}
 		TestSupport.resetConfig(this.context);
 		this.checkSettings();
+		this.checkNumberInputs();
 		this.checkKeywordEditor();
 		this.checkTooltips("en_US");
 		this.context.switchLanguage("zh_CN");
@@ -177,6 +184,7 @@ final class ConfigGameTest implements ClientGameTest {
 		check(config().showPingMs(), "the custom value should stay as it was");
 		this.setOneConfigField("showPingMs", true);
 		this.setOneConfigField("reconnectKeywords", String.join(", ", ReconnectRules.DEFAULT_KEYWORDS));
+		this.checkOneConfigNumbers();
 		// The toggle on the mod's card is this field of OneConfig's own class. While it is off, the bridge returns other settings.
 		ServerListSettings oneConfig = OneConfigBridge.settings().orElseThrow(AssertionError::new);
 		this.setOneConfigField(oneConfig, "enabled", false);
@@ -193,6 +201,27 @@ final class ConfigGameTest implements ClientGameTest {
 		this.context.waitTicks(TestSupport.NOTHING_HAPPENS_TICKS);
 		this.context.takeScreenshot("oneconfig-page");
 		this.context.setScreen(() -> null);
+	}
+
+	/** Numbers outside of the sliders' range also work when they come from OneConfig. */
+	private void checkOneConfigNumbers() {
+		this.setOneConfigField("reconnectDelaySeconds", 0.1F);
+		this.setOneConfigField("reconnectMaxAttempts", -1);
+		checkEquals(0.1, ServerListMod.settings().reconnectDelaySeconds(), "delay from OneConfig");
+		checkEquals(-1, ServerListMod.settings().reconnectMaxAttempts(), "attempts from OneConfig");
+		this.openConfigScreen();
+		List<ListSlider> sliders = TestSupport.sliders(this.context);
+		TestSupport.showButton(this.context, sliders.get(ATTEMPTS));
+		checkEquals("Delay: 0.1 s", sliders.get(DELAY).displayString, "delay shown in OneConfig mode");
+		checkEquals("Attempts: Unlimited", sliders.get(ATTEMPTS).displayString, "attempts shown in OneConfig mode");
+		TestSupport.hoverButton(this.context, sliders.get(ATTEMPTS));
+		TestSupport.clickField(this.context, TestSupport.numberField(this.context, sliders.get(DELAY)));
+		this.context.typeText("5");
+		checkEquals("0.1", this.fieldText(DELAY), "text after typing into a greyed out field");
+		this.context.takeScreenshot("config-oneconfig-numbers");
+		this.setOneConfigField("reconnectDelaySeconds", (float) SettingValues.DEFAULTS.reconnectDelaySeconds());
+		this.setOneConfigField("reconnectMaxAttempts", SettingValues.DEFAULTS.reconnectMaxAttempts());
+		checkEquals(values(SettingValues.DEFAULTS), values(ServerListMod.settings()), "OneConfig's defaults after the numbers");
 	}
 
 	/** OneConfig's classes are missing when the test runs without it, so this does not name them. */
@@ -243,6 +272,54 @@ final class ConfigGameTest implements ClientGameTest {
 		clickTranslated(this.context, "gui.done");
 		waitForScreen(this.context, GuiMainMenu.class);
 		TestSupport.resetConfig(this.context);
+	}
+
+	/**
+	 * Typed numbers are saved even outside of the slider's range. Invalid text leaves the number from before typing, not
+	 * what was left in the field on the way there.
+	 */
+	private void checkNumberInputs() {
+		this.openConfigScreen();
+		this.checkTyped(DELAY, "0.25", "Delay: 0.25 s", 0.25);
+		this.checkTyped(DELAY, "0", "Delay: 0 s", 0);
+		this.checkTyped(DELAY, "1000000", "Delay: 1000000 s", 1_000_000);
+		for (String invalid : Arrays.asList("-1", "", "ten", "1e3", "NaN", ".")) {
+			this.checkTyped(DELAY, invalid, "Delay: 1000000 s", 1_000_000);
+		}
+		this.checkTyped(DELAY, "-1", "Delay: 1000000 s", 1_000_000);
+		this.context.moveCursor(0, 0);
+		this.context.takeScreenshot("config-number-invalid");
+		this.checkTyped(DELAY, "12.5", "Delay: 12.5 s", 12.5);
+
+		this.checkTyped(ATTEMPTS, "0", "Attempts: 0", 0);
+		this.checkTyped(ATTEMPTS, "-1", "Attempts: Unlimited", -1);
+		this.checkTyped(ATTEMPTS, "2147483647", "Attempts: 2147483647", Integer.MAX_VALUE);
+		for (String invalid : Arrays.asList("2147483648", "1.5", "")) {
+			this.checkTyped(ATTEMPTS, invalid, "Attempts: 2147483647", Integer.MAX_VALUE);
+		}
+
+		// The slider keeps to whole numbers in its range, from a click in the middle and a drag past its end.
+		ListSlider delay = TestSupport.sliders(this.context).get(DELAY);
+		clickButton(this.context, delay);
+		double middle = config().reconnectDelaySeconds();
+		check(middle == Math.rint(middle) && Math.abs(middle - 152) < 3, "the middle of the slider set a delay of " + middle);
+		checkEquals(NumberRules.format(middle), this.fieldText(DELAY), "text after clicking the slider");
+		int[] center = TestSupport.showButton(this.context, delay);
+		TestSupport.drag(this.context, center, new int[] {center[0] + delay.width, center[1]});
+		checkEquals((double) ReconnectRules.DELAY_SECONDS.sliderMax(), savedConfig().reconnectDelaySeconds(), "delay at the end of the slider");
+		TestSupport.resetConfig(this.context);
+	}
+
+	private void checkTyped(final int input, final String text, final String label, final double saved) {
+		checkEquals(label, TestSupport.typeNumber(this.context, input, text), "slider label for '" + text + "'");
+		for (ServerListConfig read : Arrays.asList(config(), savedConfig())) {
+			checkEquals(saved, input == DELAY ? read.reconnectDelaySeconds() : read.reconnectMaxAttempts(), "saved number for '" + text + "'");
+		}
+	}
+
+	private String fieldText(final int input) {
+		GuiTextField field = TestSupport.numberField(this.context, TestSupport.sliders(this.context).get(input));
+		return this.context.computeOnClient(client -> field.getText());
 	}
 
 	private void openKeywords() {

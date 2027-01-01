@@ -6,6 +6,7 @@ import com.urntt.serverlist.config.ServerListConfigScreen;
 import com.urntt.serverlist.multiplayer.WorldSwitch;
 import com.urntt.serverlist.pause.PauseMenuButton;
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
+import com.urntt.serverlist.reconnect.ReconnectControls;
 import com.urntt.serverlist.serverinfo.AddServerScreenExt;
 import com.urntt.serverlist.serverinfo.ScrollArea;
 import com.urntt.serverlist.serverinfo.ServerInfoScreenController;
@@ -18,6 +19,7 @@ import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 /**
@@ -86,6 +88,13 @@ public final class ClientEventHandler {
 	public void onMouseInput(final GuiScreenEvent.MouseInputEvent.Pre event) {
 		if (event.gui instanceof GuiScreenAddServer) {
 			((AddServerScreenExt) event.gui).serverlist$state().scroll(Mouse.getEventDWheel());
+		}
+	}
+
+	@SubscribeEvent
+	public void onKeyboardInput(final GuiScreenEvent.KeyboardInputEvent.Pre event) {
+		if (Keyboard.getEventKeyState() && Keyboard.getEventKey() == Keyboard.KEY_ESCAPE) {
+			ReconnectControls.escapePressed(event.gui);
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package com.urntt.serverlist.automation;
 
 import com.urntt.serverlist.ServerListMod;
+import com.urntt.serverlist.config.Seconds;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
@@ -29,9 +30,9 @@ import org.apache.logging.log4j.Logger;
  * <p>What an action sends is never logged or shown, because it can be a password.
  */
 public final class JoinActionRunner {
-	private static final int TICKS_PER_SECOND = 20;
-	/** How long an action may wait until it can run: ten seconds. */
-	public static final int WAIT_LIMIT_TICKS = 10 * TICKS_PER_SECOND;
+	private static final int WAIT_LIMIT_SECONDS = 10;
+	/** How long an action may wait until it can run. */
+	public static final int WAIT_LIMIT_TICKS = WAIT_LIMIT_SECONDS * Seconds.TICKS_PER_SECOND;
 	private static final Logger LOGGER = LogManager.getLogger(ServerListMod.MOD_ID);
 
 	/** The last session that was joined, whose actions therefore started already. */
@@ -95,10 +96,10 @@ public final class JoinActionRunner {
 				return false;
 			}
 			minecraft.ingameGUI.getChatGUI().printChatMessage(new ChatComponentTranslation(AutomationKeys.TIMED_OUT,
-					this.index + 1, new ChatComponentTranslation(action.type().labelKey()), WAIT_LIMIT_TICKS / TICKS_PER_SECOND));
+					this.index + 1, new ChatComponentTranslation(action.type().labelKey()), WAIT_LIMIT_SECONDS));
 			return true;
 		}
-		if (this.readyTicks++ < action.delaySeconds() * TICKS_PER_SECOND) {
+		if (this.readyTicks++ < Seconds.toTicks(action.delaySeconds())) {
 			return false;
 		}
 		run(minecraft, player, action);

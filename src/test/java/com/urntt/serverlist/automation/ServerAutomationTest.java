@@ -26,7 +26,7 @@ class ServerAutomationTest {
 		ServerAutomation automation = new ServerAutomation(ReconnectOverride.OFF, JoinTrigger.AFTER_RECONNECT, Arrays.asList(
 				new JoinAction(JoinAction.Type.SEND_TEXT, "/server lobby", 0),
 				new JoinAction(JoinAction.Type.USE_HOTBAR_ITEM, "9", 3),
-				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", JoinAction.MAX_DELAY_SECONDS)));
+				new JoinAction(JoinAction.Type.CLICK_MENU_SLOT, "54", 1234.05)));
 		NBTTagCompound entry = new NBTTagCompound();
 		automation.write(entry);
 		assertEquals(automation, ServerAutomation.read(entry, SERVER));

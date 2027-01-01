@@ -95,7 +95,7 @@ public final class ServerAutomation {
 		tag.setString(TYPE_KEY, action.type().serializedName());
 		tag.setString(VALUE_KEY, action.value());
 		if (action.delaySeconds() != 0) {
-			tag.setInteger(DELAY_KEY, action.delaySeconds());
+			tag.setDouble(DELAY_KEY, action.delaySeconds());
 		}
 		return tag;
 	}
@@ -150,7 +150,7 @@ public final class ServerAutomation {
 		if (!tag.hasKey(VALUE_KEY, STRING_TAG) || tag.hasKey(DELAY_KEY) && !tag.hasKey(DELAY_KEY, NUMBER_TAG)) {
 			throw new DamagedException();
 		}
-		JoinAction action = new JoinAction(type, tag.getString(VALUE_KEY), tag.getInteger(DELAY_KEY));
+		JoinAction action = new JoinAction(type, tag.getString(VALUE_KEY), tag.getDouble(DELAY_KEY));
 		if (!action.isValid()) {
 			throw new DamagedException();
 		}

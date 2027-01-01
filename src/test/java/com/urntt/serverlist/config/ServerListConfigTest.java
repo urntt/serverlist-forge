@@ -53,7 +53,8 @@ class ServerListConfigTest {
 		config.setMode(ConfigMode.CUSTOM);
 		config.setSearchBox(false);
 		config.setAutoReconnect(true);
-		config.setReconnectDelaySeconds(42);
+		config.setReconnectDelaySeconds(0.25);
+		config.setReconnectMaxAttempts(-1);
 		config.setReconnectKeywords(Arrays.asList(" maintenance ", "", "重启", "maintenance"));
 
 		ServerListConfig reloaded = ServerListConfig.load(this.file);
@@ -61,7 +62,8 @@ class ServerListConfigTest {
 		assertFalse(reloaded.searchBox());
 		assertTrue(reloaded.showPingMs());
 		assertTrue(reloaded.autoReconnect());
-		assertEquals(42, reloaded.reconnectDelaySeconds());
+		assertEquals(0.25, reloaded.reconnectDelaySeconds());
+		assertEquals(-1, reloaded.reconnectMaxAttempts());
 		assertEquals(Arrays.asList("maintenance", "重启"), reloaded.reconnectKeywords());
 	}
 
@@ -73,13 +75,21 @@ class ServerListConfigTest {
 		assertEquals(ReconnectRules.DEFAULT_DELAY_SECONDS, config.reconnectDelaySeconds());
 	}
 
+	/** Versions before 1.1.0 only wrote whole numbers. */
 	@Test
-	void valuesOutOfRangeAreRepaired() throws IOException {
-		ServerListConfig config = this.load("{\"mode\": \"misspelled\", \"reconnectDelaySeconds\": 0,"
+	void wholeNumbersAreRead() throws IOException {
+		ServerListConfig config = this.load("{\"reconnectDelaySeconds\": 30, \"reconnectMaxAttempts\": 7}");
+		assertEquals(30, config.reconnectDelaySeconds());
+		assertEquals(7, config.reconnectMaxAttempts());
+	}
+
+	@Test
+	void impossibleValuesAreRepaired() throws IOException {
+		ServerListConfig config = this.load("{\"mode\": \"misspelled\", \"reconnectDelaySeconds\": -3,"
 				+ " \"reconnectMaxAttempts\": 100000, \"reconnectKeywords\": [\"\", null, \" reboot \"]}");
 		assertEquals(ServerListConfig.DEFAULT_MODE, config.storedMode());
-		assertEquals(ReconnectRules.MIN_DELAY_SECONDS, config.reconnectDelaySeconds());
-		assertEquals(ReconnectRules.MAX_MAX_ATTEMPTS, config.reconnectMaxAttempts());
+		assertEquals(ReconnectRules.DEFAULT_DELAY_SECONDS, config.reconnectDelaySeconds());
+		assertEquals(100000, config.reconnectMaxAttempts(), "there is no upper limit");
 		assertEquals(Collections.singletonList("reboot"), config.reconnectKeywords());
 		assertEquals(ReconnectRules.DEFAULT_KEYWORDS, this.load("{\"reconnectKeywords\": null}").reconnectKeywords());
 	}

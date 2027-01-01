@@ -1,6 +1,7 @@
 package com.urntt.serverlist.automation;
 
 import com.urntt.serverlist.Texts;
+import com.urntt.serverlist.config.NumberRules;
 import java.util.Objects;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.util.ChatAllowedCharacters;
@@ -9,7 +10,8 @@ import net.minecraft.util.ChatAllowedCharacters;
  * One step of what the mod does for the player after joining a server. Immutable.
  */
 public final class JoinAction {
-	public static final int MAX_DELAY_SECONDS = 60;
+	/** Which delays are possible; 0 runs the action as soon as it can run. */
+	public static final NumberRules DELAY_SECONDS = new NumberRules(0, 60, false, false);
 	/** Vanilla's limit for a chat message or a command typed in the chat. */
 	public static final int MAX_TEXT_LENGTH = 100;
 	/** The slots of the largest menu a server can open, a double chest. */
@@ -19,7 +21,7 @@ public final class JoinAction {
 
 	private final Type type;
 	private final String value;
-	private final int delaySeconds;
+	private final double delaySeconds;
 
 	/**
 	 * Strips the value, because a space before the slash would send a command, and a password in it, to the chat.
@@ -27,7 +29,7 @@ public final class JoinAction {
 	 * @param value        the text to send, or the number of the slot, counted from 1
 	 * @param delaySeconds how long to wait once the step can run
 	 */
-	public JoinAction(final Type type, final String value, final int delaySeconds) {
+	public JoinAction(final Type type, final String value, final double delaySeconds) {
 		this.type = type;
 		this.value = Texts.strip(value);
 		this.delaySeconds = delaySeconds;
@@ -43,13 +45,13 @@ public final class JoinAction {
 	}
 
 	/** How long to wait once the step can run. */
-	public int delaySeconds() {
+	public double delaySeconds() {
 		return this.delaySeconds;
 	}
 
-	/** Whether the value is complete and valid for the type, and the delay is in range. */
+	/** Whether the value is complete and valid for the type, and the delay is possible. */
 	public boolean isValid() {
-		return this.type.accepts(this.value) && this.delaySeconds >= 0 && this.delaySeconds <= MAX_DELAY_SECONDS;
+		return this.type.accepts(this.value) && DELAY_SECONDS.accepts(this.delaySeconds);
 	}
 
 	/** Whether the text is a command rather than a chat message. */
@@ -68,7 +70,8 @@ public final class JoinAction {
 			return false;
 		}
 		JoinAction action = (JoinAction) other;
-		return this.type == action.type && this.value.equals(action.value) && this.delaySeconds == action.delaySeconds;
+		return this.type == action.type && this.value.equals(action.value)
+				&& Double.compare(this.delaySeconds, action.delaySeconds) == 0;
 	}
 
 	@Override
@@ -128,7 +131,8 @@ public final class JoinAction {
 			return this.labelKey() + AutomationKeys.TOOLTIP;
 		}
 
-		private boolean accepts(final String value) {
+		/** Whether {@code value}, without spaces around it, is complete and valid for this type. */
+		boolean accepts(final String value) {
 			return this.usesSlot() ? this.isSlot(value) : isText(value);
 		}
 

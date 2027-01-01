@@ -12,7 +12,6 @@ import com.urntt.serverlist.automation.JoinTrigger;
 import com.urntt.serverlist.automation.ReconnectOverride;
 import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerSession;
-import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.pause.PauseMenuButton;
 import com.urntt.serverlist.reconnect.ReconnectControls;
 import java.util.Arrays;
@@ -50,7 +49,7 @@ final class VanillaServerGameTest implements ClientGameTest {
 	public void run() {
 		TestSupport.resetConfig(this.context);
 		this.context.setWindow(TestSupport.WINDOW_WIDTH, TestSupport.WINDOW_HEIGHT, TestSupport.ROOMY_GUI_SCALE);
-		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(ReconnectRules.MIN_DELAY_SECONDS));
+		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS));
 		try (VanillaServer server = new VanillaServer()) {
 			this.start(server);
 			this.checkPingAndJoin(server);

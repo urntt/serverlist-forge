@@ -1,15 +1,16 @@
 package com.urntt.serverlist.ui;
 
 import com.urntt.serverlist.Texts;
+import java.util.OptionalDouble;
+import java.util.function.DoubleFunction;
 import java.util.function.IntConsumer;
-import java.util.function.IntFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.I18n;
 
 /**
  * A slider for whole numbers that looks and works like the ones in vanilla's options, which are tied to vanilla's own
- * settings.
+ * settings. It can also show a number between or outside of those it offers.
  */
 public final class ListSlider extends ListButton {
 	private static final int KNOB_WIDTH = 8;
@@ -21,38 +22,38 @@ public final class ListSlider extends ListButton {
 	private final String tooltipKey;
 	private final int min;
 	private final int max;
-	private final IntFunction<String> valueLabel;
+	private final DoubleFunction<String> valueLabel;
 	private final IntConsumer setter;
-	private int value;
+	private OptionalDouble value = OptionalDouble.empty();
 	private boolean dragging;
 
 	/**
 	 * @param key        translation key of the caption
 	 * @param tooltipKey translation key of the tooltip
 	 * @param valueLabel the text shown after the caption for a value
-	 * @param setter     receives every new value while the player drags the slider
+	 * @param setter     receives the value under the mouse while the player drags the slider, and has to {@link #show} it
 	 */
 	public ListSlider(
-			final int width, final String key, final String tooltipKey, final int min, final int max, final int value,
-			final IntFunction<String> valueLabel, final IntConsumer setter) {
+			final int width, final String key, final String tooltipKey, final int min, final int max,
+			final DoubleFunction<String> valueLabel, final IntConsumer setter) {
 		super(width);
 		this.key = key;
 		this.tooltipKey = tooltipKey;
 		this.min = min;
 		this.max = max;
-		this.value = value;
 		this.valueLabel = valueLabel;
 		this.setter = setter;
 	}
 
-	/** The value the slider shows. */
-	public int value() {
-		return this.value;
+	/** Shows a number, with the knob at the closest place. Without a number, the caption stands alone. */
+	public void show(final OptionalDouble number) {
+		this.value = number;
 	}
 
 	@Override
 	protected String label() {
-		return Texts.caption(I18n.format(this.key), this.valueLabel.apply(this.value));
+		String caption = I18n.format(this.key);
+		return this.value.isPresent() ? Texts.caption(caption, this.valueLabel.apply(this.value.getAsDouble())) : caption;
 	}
 
 	@Override
@@ -96,17 +97,19 @@ public final class ListSlider extends ListButton {
 		minecraft.getTextureManager().bindTexture(buttonTextures);
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		int half = KNOB_WIDTH / 2;
-		int knobX = this.xPosition + (this.width - KNOB_WIDTH) * (this.value - this.min) / (this.max - this.min);
+		double position = clampPosition((this.value.orElse(this.min) - this.min) / (this.max - this.min));
+		int knobX = this.xPosition + (int) ((this.width - KNOB_WIDTH) * position);
 		this.drawTexturedModalRect(knobX, this.yPosition, 0, KNOB_TEXTURE_Y, half, this.height);
 		this.drawTexturedModalRect(knobX + half, this.yPosition, KNOB_RIGHT_TEXTURE_X, KNOB_TEXTURE_Y, half, this.height);
 	}
 
 	private void setFromMouse(final int mouseX) {
-		float position = (float) (mouseX - this.xPosition - KNOB_WIDTH / 2) / (this.width - KNOB_WIDTH);
-		int newValue = this.min + Math.round(Math.max(0.0F, Math.min(1.0F, position)) * (this.max - this.min));
-		if (newValue != this.value) {
-			this.value = newValue;
-			this.setter.accept(newValue);
-		}
+		double position = clampPosition((double) (mouseX - this.xPosition - KNOB_WIDTH / 2) / (this.width - KNOB_WIDTH));
+		this.setter.accept(this.min + (int) Math.round(position * (this.max - this.min)));
+	}
+
+	/** Positions of the knob go from 0 at the left end to 1 at the right end. */
+	private static double clampPosition(final double position) {
+		return Math.max(0.0, Math.min(1.0, position));
 	}
 }

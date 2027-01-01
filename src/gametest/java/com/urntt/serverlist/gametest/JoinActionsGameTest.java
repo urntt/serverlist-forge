@@ -15,7 +15,6 @@ import com.urntt.serverlist.automation.JoinTrigger;
 import com.urntt.serverlist.automation.ReconnectOverride;
 import com.urntt.serverlist.automation.ServerAutomation;
 import com.urntt.serverlist.automation.ServerAutomationScreen;
-import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
 import com.urntt.serverlist.reconnect.ReconnectControls;
 import java.util.ArrayList;
@@ -82,14 +81,14 @@ final class JoinActionsGameTest implements ClientGameTest {
 		return new ServerAutomation(reconnect, trigger, Arrays.asList(actions));
 	}
 
-	private static JoinAction action(final JoinAction.Type type, final Object value, final int delaySeconds) {
+	private static JoinAction action(final JoinAction.Type type, final Object value, final double delaySeconds) {
 		return new JoinAction(type, value.toString(), delaySeconds);
 	}
 
 	/** The settings stay with the server through vanilla's own ways of saving and copying it. */
 	private void checkStorage() {
 		ServerAutomation automation = automation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT,
-				action(JoinAction.Type.SEND_TEXT, " /login secret ", 0), action(JoinAction.Type.CLICK_MENU_SLOT, 5, 60));
+				action(JoinAction.Type.SEND_TEXT, " /login secret ", 0), action(JoinAction.Type.CLICK_MENU_SLOT, 5, 1234.05));
 		this.context.runOnClient(client -> {
 			ServerData server = new ServerData("Stored", "stored.example", false);
 			automation.applyTo(server);
@@ -125,6 +124,12 @@ final class JoinActionsGameTest implements ClientGameTest {
 		this.context.takeScreenshot("join-actions-invalid");
 		this.context.pressKey(org.lwjgl.input.Keyboard.KEY_BACK);
 		check(this.canSave(), "it should be possible to save slot 9");
+		checkEquals("Wait: 0.5 s", TestSupport.typeNumber(this.context, 0, "0.5"), "label for a delay with decimals");
+		TestSupport.typeNumber(this.context, 1, "-1");
+		check(!this.canSave(), "it should not be possible to save a negative delay");
+		this.context.takeScreenshot("join-actions-invalid-delay");
+		checkEquals("Wait: 90 s", TestSupport.typeNumber(this.context, 1, "90"), "label for a delay above the slider's range");
+		check(this.canSave(), "it should be possible to save a delay above the slider's range");
 		// Swaps the two actions, and back again.
 		clickButton(this.context, this.button("▼", 0));
 		clickButton(this.context, this.button("▲", 1));
@@ -145,11 +150,12 @@ final class JoinActionsGameTest implements ClientGameTest {
 		clickButton(this.context, this.caption(AutomationKeys.RECONNECT, follow));
 		clickTranslated(this.context, AutomationKeys.ADD);
 		this.context.typeText(CHAT);
+		TestSupport.typeNumber(this.context, 0, "0.25");
 		clickTranslated(this.context, "gui.done");
 		waitForScreen(this.context, GuiScreenAddServer.class);
 		clickTranslated(this.context, "addServer.add");
 		GuiMultiplayer list = waitForScreen(this.context, GuiMultiplayer.class);
-		ServerAutomation expected = automation(ReconnectOverride.ON, JoinTrigger.EVERY_JOIN, action(JoinAction.Type.SEND_TEXT, CHAT, 1));
+		ServerAutomation expected = automation(ReconnectOverride.ON, JoinTrigger.EVERY_JOIN, action(JoinAction.Type.SEND_TEXT, CHAT, 0.25));
 		checkEquals(expected, this.saved("Edited"), "settings after saving the server");
 		TestSupport.dragServer(this.context, list, "Edited", "Other");
 		checkEquals(Arrays.asList("Other", "Edited"), TestSupport.savedNames(this.context), "saved order after dragging");
@@ -187,11 +193,8 @@ final class JoinActionsGameTest implements ClientGameTest {
 	}
 
 	private void clickValueField(final int index) {
-		int[] point = this.context.computeOnClient(client -> {
-			net.minecraft.client.gui.GuiTextField field = ((ServerAutomationScreen) client.currentScreen).valueField(index).field();
-			return new int[] {field.xPosition + field.width / 2, field.yPosition + field.height / 2};
-		});
-		this.context.click(point[0], point[1], TestSupport.LEFT);
+		TestSupport.clickField(this.context, this.context.computeOnClient(
+				client -> ((ServerAutomationScreen) client.currentScreen).valueField(index).field()));
 	}
 
 	private boolean canSave() {
@@ -295,7 +298,7 @@ final class JoinActionsGameTest implements ClientGameTest {
 
 	/** Actions meant for automatic reconnects do not run when the player joins. */
 	private void checkTrigger() {
-		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(ReconnectRules.MIN_DELAY_SECONDS));
+		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(TestSupport.RECONNECT_DELAY_SECONDS));
 		this.joinWith(automation(ReconnectOverride.ON, JoinTrigger.AFTER_RECONNECT, action(JoinAction.Type.SEND_TEXT, CHAT, 0)));
 		this.context.waitTicks(TestSupport.NOTHING_HAPPENS_TICKS);
 		checkEquals(Collections.emptyList(), this.server.received(), "received after joining by hand");

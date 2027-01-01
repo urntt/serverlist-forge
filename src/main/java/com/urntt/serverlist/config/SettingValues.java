@@ -67,7 +67,7 @@ public final class SettingValues implements ServerListSettings {
 	}
 
 	@Override
-	public int reconnectDelaySeconds() {
+	public double reconnectDelaySeconds() {
 		return ReconnectRules.DEFAULT_DELAY_SECONDS;
 	}
 

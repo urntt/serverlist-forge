@@ -102,7 +102,8 @@ class TranslationsTest {
 		TreeSet<String> keys = new TreeSet<>(Arrays.asList(ServerListKeyBindings.CATEGORY, ServerListKeyBindings.EDIT_NAME,
 				ServerListKeyBindings.DELETE_NAME, ServerListKeyBindings.OPEN_NAME, ServerListKeyBindings.OPEN_CONFIG_NAME,
 				ServerSearchBox.HINT_KEY, PingDisplay.LATENCY_KEY, ReconnectControls.RECONNECT_KEY, ReconnectControls.COUNTDOWN_KEY,
-				ReconnectControls.STOP_KEY, ReconnectControls.STOPPED_KEY, ReconnectControls.GAVE_UP_KEY));
+				ReconnectControls.STOP_KEY, ReconnectControls.STOP_TOOLTIP_KEY, ReconnectControls.STOPPED_KEY,
+				ReconnectControls.GAVE_UP_KEY));
 		addConstants(keys, SettingKeys.class);
 		addConstants(keys, AutomationKeys.class);
 		// The suffix, and a name that vanilla translates.
