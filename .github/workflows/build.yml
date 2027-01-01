@@ -50,6 +50,7 @@ jobs:
       - name: install headless rendering
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri x11-xserver-utils
       - name: run client game tests
+        id: game_tests
         timeout-minutes: 15
         run: xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest
       - name: capture client game test screenshots
@@ -61,6 +62,8 @@ jobs:
       # Again with OneConfig, which Polyfrost's launch wrapper downloads when the game starts.
       - name: run client game tests with OneConfig
         id: oneconfig_game_tests
+        # A failure without OneConfig must not hide the result with it.
+        if: always() && steps.game_tests.outcome != 'skipped'
         timeout-minutes: 15
         run: xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest -PoneConfigRuntime=true
       - name: capture client game test screenshots with OneConfig
