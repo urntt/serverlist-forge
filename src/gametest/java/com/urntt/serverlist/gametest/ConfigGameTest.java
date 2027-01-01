@@ -177,6 +177,12 @@ final class ConfigGameTest implements ClientGameTest {
 		check(config().showPingMs(), "the custom value should stay as it was");
 		this.setOneConfigField("showPingMs", true);
 		this.setOneConfigField("reconnectKeywords", String.join(", ", ReconnectRules.DEFAULT_KEYWORDS));
+		// The toggle on the mod's card is this field of OneConfig's own class. While it is off, the bridge returns other settings.
+		ServerListSettings oneConfig = OneConfigBridge.settings().orElseThrow(AssertionError::new);
+		this.setOneConfigField(oneConfig, "enabled", false);
+		checkEquals(values(SettingValues.DISABLED), values(ServerListMod.settings()), "the settings with the mod turned off in OneConfig");
+		this.setOneConfigField(oneConfig, "enabled", true);
+		checkEquals(values(SettingValues.DEFAULTS), values(ServerListMod.settings()), "the settings with the mod turned on again");
 
 		this.openConfigScreen();
 		clickButton(this.context, this.option(SettingKeys.OPEN_ONECONFIG));
@@ -191,8 +197,11 @@ final class ConfigGameTest implements ClientGameTest {
 
 	/** OneConfig's classes are missing when the test runs without it, so this does not name them. */
 	private void setOneConfigField(final String name, final Object value) {
+		this.setOneConfigField(OneConfigBridge.settings().orElseThrow(AssertionError::new), name, value);
+	}
+
+	private void setOneConfigField(final ServerListSettings settings, final String name, final Object value) {
 		this.context.runOnClient(client -> {
-			ServerListSettings settings = OneConfigBridge.settings().orElseThrow(AssertionError::new);
 			try {
 				settings.getClass().getField(name).set(settings, value);
 			} catch (ReflectiveOperationException e) {
@@ -279,6 +288,10 @@ final class ConfigGameTest implements ClientGameTest {
 	 * Moves the mouse over every button of the mod's screens in the smallest window and checks that the tooltip fits.
 	 */
 	private void checkTooltips(final String language) {
+		// Together with the small screenshot below, which shows the end of the list, this shows every setting.
+		this.openConfigScreen();
+		this.context.moveCursor(0, 0);
+		this.context.takeScreenshot("config-" + language);
 		this.context.setWindow(TestSupport.SMALL_WINDOW_WIDTH, TestSupport.SMALL_WINDOW_HEIGHT, TestSupport.AUTO_GUI_SCALE);
 		Map<String, Integer> tallest = new TreeMap<>();
 		for (ConfigMode mode : Arrays.asList(ConfigMode.DISABLED, ConfigMode.ONECONFIG, ConfigMode.CUSTOM)) {
