@@ -13,6 +13,7 @@
     "GuiMultiplayerMixin",
     "GuiScreenAddServerMixin",
     "KeyBindingAccessor",
+    "MinecraftMixin",
     "NetworkManagerMixin",
     "OldServerPingerMixin",
     "ServerDataMixin",

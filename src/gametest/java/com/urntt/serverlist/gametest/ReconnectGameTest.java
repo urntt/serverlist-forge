@@ -24,6 +24,7 @@ import java.net.Socket;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -49,6 +50,10 @@ final class ReconnectGameTest implements ClientGameTest {
 	/** Makes the client run this many times as many ticks, to shorten the countdowns. */
 	private static final float FAST = 5;
 	private static final int ACCEPT_TIMEOUT_MILLIS = 10_000;
+	/** Nothing listens on this port, so attempts fail at once. */
+	private static final String CLOSED_ADDRESS = "127.0.0.1:1";
+	/** Longer than an attempt to connect to it takes. */
+	private static final long FAILURE_MILLIS = 1000;
 
 	private final ClientGameTestContext context;
 	private TestServer server;
@@ -66,6 +71,7 @@ final class ReconnectGameTest implements ClientGameTest {
 		this.checkReasonStoredBeforeClosing();
 		this.checkChineseReason();
 		this.checkClosedByServer();
+		this.checkFailureAtOnce();
 		try (TestServer testServer = new TestServer()) {
 			this.server = testServer;
 			this.data = testServer.serverData("Local");
@@ -145,6 +151,20 @@ final class ReconnectGameTest implements ClientGameTest {
 		}
 		this.context.runOnClient(client -> ServerListMod.config().setAutoReconnect(false));
 		this.context.setScreen(GuiMainMenu::new);
+	}
+
+	/**
+	 * An attempt can fail before its connecting screen is shown, which must not stay open then. Waiting between creating
+	 * and showing that screen makes this certain.
+	 */
+	private void checkFailureAtOnce() {
+		ServerData offline = new ServerData("Offline", CLOSED_ADDRESS, false);
+		this.context.setScreen(() -> {
+			GuiConnecting connecting = new GuiConnecting(new GuiMultiplayer(new GuiMainMenu()), Minecraft.getMinecraft(), offline);
+			TestSupport.sleep(FAILURE_MILLIS);
+			return connecting;
+		});
+		waitForScreen(this.context, GuiDisconnected.class);
 	}
 
 	/**

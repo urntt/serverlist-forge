@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Automatic reconnecting also works when the server closes the connection without a reason, for example because it crashed. The screen now shows "End of stream" instead of "Disconnected", which matches a default keyword.
+- The game no longer stays on the "Connecting to the server..." screen when an attempt fails at once, for example because a server on the same computer is down. Automatic reconnecting stopped there.
 
 ## [1.0.0+1.8.9] - 2027-01-01
 
