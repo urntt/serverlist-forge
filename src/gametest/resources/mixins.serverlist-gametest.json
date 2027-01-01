@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.7",
+  "package": "com.urntt.serverlist.gametest.mixin",
+  "compatibilityLevel": "JAVA_${java_version}",
+  "refmap": "mixins.serverlist-gametest.refmap.json",
+  "client": [
+    "GuiMultiplayerMixin",
+    "NetworkManagerMixin",
+    "OldServerPingerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

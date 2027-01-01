@@ -1,4 +1,6 @@
+import net.fabricmc.loom.LoomGradleExtension
 import net.fabricmc.loom.task.RemapJarTask
+import net.fabricmc.loom.task.RunGameTask
 import org.apache.commons.lang3.SystemUtils
 
 plugins {
@@ -20,13 +22,15 @@ val junit_version: String by project
 val oneconfig_version: String by project
 val oneconfig_wrapper_version: String by project
 
-// With -PoneConfigRuntime=true, the development client runs with OneConfig installed.
+// With -PoneConfigRuntime=true, the development client and the client game test run with OneConfig installed.
 val oneConfigRuntime = providers.gradleProperty("oneConfigRuntime").map { it.toBoolean() }.getOrElse(false)
 val oneConfigTweaker = "cc.polyfrost.oneconfig.loader.stage0.LaunchWrapperTweaker"
 val mixinTweaker = "org.spongepowered.asm.launch.MixinTweaker"
 
 val modId = rootProject.name
 val mixinConfig = "mixins.$modId.json"
+val gameTestMixinConfig = "mixins.$modId-gametest.json"
+val gameTestRunDir = "build/run/clientGameTest"
 
 version = "$mod_version+$minecraft_version"
 
@@ -37,6 +41,13 @@ java {
 // Forge discovers a development mod's assets next to its classes.
 sourceSets.main {
     output.setResourcesDir(sourceSets.main.flatMap { it.java.classesDirectory })
+}
+
+// A development-only mod that runs the client game tests; only the runClientGameTest task loads it.
+val gametest: SourceSet by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+    output.setResourcesDir(java.classesDirectory)
 }
 
 // Libraries bundled into the mod's jar: only Mixin, which Forge 1.8.9 does not ship.
@@ -57,14 +68,33 @@ loom {
             }
         }
         remove(getByName("server"))
+        create("clientGameTest") {
+            client()
+            name("Client Game Test")
+            source(gametest)
+            runDir(gameTestRunDir)
+            // Large enough for most rows of the configuration screen at GUI scale 2 in the screenshots.
+            programArgs("--width", "1280", "--height", "800")
+            programArgs("--tweakClass", mixinTweaker)
+            // The game test's own mixins stand in for slow servers and for Essential.
+            programArgs("--mixin", gameTestMixinConfig)
+            if (oneConfigRuntime) {
+                programArgs("--tweakClass", oneConfigTweaker)
+            }
+            // Runs only some groups of the checks, for example -PgameTests=search,reconnect.
+            project.findProperty("gameTests")?.let { vmArg("-D$modId.gametests=$it") }
+            isIdeConfigGenerated = false
+        }
     }
     forge {
         pack200Provider.set(dev.architectury.pack200.java.Pack200Adapter())
         mixinConfig(mixinConfig)
     }
+    // Mixin's annotation processor writes a refmap for each source set with mixins: the game test has its own.
     mixin {
         useLegacyMixinAp.set(true)
         add(sourceSets.main.get(), "mixins.$modId.refmap.json")
+        add(gametest, "mixins.$modId-gametest.refmap.json")
     }
 }
 
@@ -91,6 +121,7 @@ dependencies {
         isTransitive = false
     }
     annotationProcessor("org.spongepowered:mixin:$mixin_processor_version:processor")
+    "gametestAnnotationProcessor"("org.spongepowered:mixin:$mixin_processor_version:processor")
 
     // OneConfig is optional: compile against its config API only. Players install it themselves.
     modCompileOnly("cc.polyfrost:oneconfig-1.8.9-forge:$oneconfig_version") {
@@ -114,6 +145,23 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.withType<RunGameTask>().configureEach {
+    // On CI, Loom would wrap the game in its own xvfb-run call, which fails to launch Forge 1.8.9. Headless runs
+    // use an outer xvfb-run instead, as the README and the build workflow do.
+    useXvfb.set(false)
+}
+
+// Start every game test run from a fresh installation, so the tests see the real defaults.
+val cleanClientGameTestRun by tasks.registering(Delete::class) {
+    delete(gameTestRunDir)
+}
+tasks.withType<RunGameTask>().matching { it.name == "runClientGameTest" }.configureEach {
+    dependsOn(cleanClientGameTestRun)
+    // Mojang's own server for the game tests that need a real one. Loom downloads its jar for Minecraft's classes.
+    val serverJar = provider { LoomGradleExtension.get(project).minecraftProvider.minecraftServerJar.absolutePath }
+    jvmArgumentProviders.add { listOf("-D$modId.vanillaServerJar=${serverJar.get()}") }
+}
+
 tasks.processResources {
     val properties = mapOf(
         "version" to project.version,
@@ -122,6 +170,14 @@ tasks.processResources {
     )
     inputs.properties(properties)
     filesMatching(listOf("mcmod.info", "version.properties", mixinConfig)) {
+        expand(properties)
+    }
+}
+
+tasks.named<ProcessResources>("processGametestResources") {
+    val properties = mapOf("java_version" to java_version)
+    inputs.properties(properties)
+    filesMatching(gameTestMixinConfig) {
         expand(properties)
     }
 }
@@ -159,4 +215,6 @@ tasks.shadowJar {
 tasks.named<RemapJarTask>("remapJar") {
     inputFile.set(tasks.shadowJar.flatMap { it.archiveFile })
     archiveClassifier.set("")
+    // Loom reads the game test's compiled classes here, and its resources are in the same directory.
+    mustRunAfter("processGametestResources")
 }

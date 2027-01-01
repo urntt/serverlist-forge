@@ -170,6 +170,36 @@ Start the game with the mod:
 ./gradlew runClient
 ```
 
+Run the client game tests, which start Minecraft, small test servers and Mojang's own 1.8.9 server and check every feature: dragging, the key bindings and their rebinding, the search and its reorder lock, the pause menu button, switching servers from in game, the ping changes, the shared area of the Edit Server Info screen and its API, reconnecting, the join actions, and the settings, their modes and their tooltips:
+
+```bash
+./gradlew runClientGameTest
+```
+
+Run only some groups of checks with `gameTests`, a list of `config`, `serverList`, `search`, `serverInfo`, `multiplayer`, `reconnect`, `joinActions` and `vanillaServer`:
+
+```bash
+./gradlew runClientGameTest -PgameTests=search,reconnect
+```
+
+The `vanillaServer` group runs Mojang's server in offline mode on a local port. Running this group accepts the [Minecraft EULA](https://aka.ms/MinecraftEULA).
+
+Run them again with OneConfig, which the test setup downloads when the game starts, to also check OneConfig mode:
+
+```bash
+./gradlew runClientGameTest -PoneConfigRuntime=true
+```
+
+The same property also starts `./gradlew runClient` with OneConfig.
+
+The game tests need a display. On a headless Linux machine, run them under Xvfb with Mesa's OpenGL driver and `xrandr`, which the game's LWJGL 2 needs (`xvfb`, `libgl1-mesa-dri`, and `x11-xserver-utils` on Ubuntu):
+
+```bash
+xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest
+```
+
+Screenshots taken by the tests are saved to `build/run/clientGameTest/screenshots/`.
+
 The mod icon is rendered from `art/icon.svg`.
 
 ## License
@@ -345,6 +375,36 @@ Gradle 使用 `gradle.properties` 中 `gradle_jdk_version` 指定的 JDK 版本�
 ```bash
 ./gradlew runClient
 ```
+
+运行客户端游戏测试。测试会启动 Minecraft、小型的测试服务器和 Mojang 官方的 1.8.9 服务端，检查每项功能：拖动、按键绑定及其重新绑定、搜索及其排序锁定、暂停菜单按钮、在游戏中切换服务器、Ping 相关的改动、“编辑服务器信息”界面的共用区域及其 API、断线重连、进服动作，以及设置、配置模式和提示框：
+
+```bash
+./gradlew runClientGameTest
+```
+
+使用 `gameTests` 可以只运行部分检查，可选的有 `config`、`serverList`、`search`、`serverInfo`、`multiplayer`、`reconnect`、`joinActions` 和 `vanillaServer`：
+
+```bash
+./gradlew runClientGameTest -PgameTests=search,reconnect
+```
+
+`vanillaServer` 会以离线模式在本机端口上运行 Mojang 的服务端。运行这一组即表示接受 [Minecraft EULA](https://aka.ms/MinecraftEULA)。
+
+同时加载 OneConfig 再次运行测试，以检查 OneConfig 模式。测试配置会在游戏启动时下载 OneConfig：
+
+```bash
+./gradlew runClientGameTest -PoneConfigRuntime=true
+```
+
+同一个属性也可以让 `./gradlew runClient` 加载 OneConfig 启动游戏。
+
+游戏测试需要图形显示环境。在无图形界面的 Linux 机器上，需要通过 Xvfb 运行测试，并安装 Mesa 的 OpenGL 驱动以及游戏的 LWJGL 2 所需的 `xrandr`（Ubuntu 上的软件包为 `xvfb`、`libgl1-mesa-dri` 和 `x11-xserver-utils`）：
+
+```bash
+xvfb-run -a -s "-screen 0 1920x1080x24" ./gradlew runClientGameTest
+```
+
+测试生成的截图保存在 `build/run/clientGameTest/screenshots/`。
 
 模组图标由 `art/icon.svg` 渲染生成。
 

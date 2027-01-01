@@ -89,7 +89,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 ### Implementation
 
 - Language: Java only.
-- Source sets: `src/main` holds the mod and `src/test` the JUnit tests. Forge finds a development mod's assets next to its classes, so the build puts resources into the classes directory.
+- Source sets: `src/main` holds the mod, `src/test` the JUnit tests, and `src/gametest` a development-only test mod with its own mixins that only the `runClientGameTest` task loads. Forge finds a development mod's assets next to its classes, so the build puts resources into the classes directory.
 - The icon is the same as urntt/serverlist's. Its source is `art/icon.svg`. `src/main/resources/assets/serverlist/icon.png` is rendered from it at 512 x 512 pixels with a transparent background; render it again whenever the SVG changes, and keep both identical to urntt/serverlist's.
 - Mixins: Mixin 0.7 has no MixinExtras, so prefer `@Inject` and the `@Modify...` injectors, and avoid `@Redirect` and `@Overwrite`, which clash with other mods' mixins. The one `@Redirect`, in `OldServerPingerMixin`, is there because vanilla only resolves the address inside of the call. Injection points in Netty need `remap = false`. Prefix handler methods and added members with `serverlist$`. Use Forge's events where they exist (`ClientEventHandler`).
 - Vanilla 1.8.9 only lets one key binding react to a key. `ServerListKeyBindings` therefore takes the bindings that only act inside the server list out of the game's own handling, so the right mouse button and Delete keep working for the bindings that use them while playing.
@@ -105,6 +105,16 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 ### Testing
 
 - The JUnit tests in `src/test` cover what works without a running game: the configuration file (defaults, partial, damaged, and unreadable files), the configuration modes with a stand-in for OneConfig, the translations, the stored format of the per-server settings and damaged ones, which join actions are valid, the search, the keywords, the layout of the shared area, literal IP addresses, the pinger threads, the saved server of an address, and pause menus changed by other mods. `./gradlew build` runs them.
+- The client game tests in `src/gametest` start Minecraft and check every feature through real mouse and keyboard input, in groups (`ServerListClientGameTest`): `config`, `serverList`, `search`, `serverInfo`, `multiplayer`, `reconnect`, `joinActions`, and `vanillaServer`. `-PgameTests=<groups>` runs only some of them. The groups do not depend on each other, so separate copies of the project can run them at the same time (on four cores, at most three: overloaded runs hit rare races in vanilla's connection code); two runs in the same copy would share the run directory.
+- `VanillaServerGameTest` runs Mojang's own 1.8.9 server (`VanillaServer`) in a separate process, from the jar Loom downloads, for what depends on a real server: pinging, joining, kicks, a restart, and leaving. Extend it when such behavior changes.
+- The other tests use doubles instead of real mods and networks: `TestServer` (a small server made of vanilla's packet classes, which answers pings, lets the player join, kicks the player, opens a menu, and moves the player like a proxy), `OldTestServer` (a server that does not understand 1.8.9's ping), `SlowServers` (servers whose pings hold a pinger thread, like a slow DNS lookup), `ConnectionRecorder` (the addresses the client connects to), `TestServerInfoExtension` (a mod using the API), `ForeignButtons` (a mod placing buttons by hand, like Essential), and `FakeEssential` (Essential's drag handler).
+- `SimulatedInput` puts events into LWJGL's own buffers, so the game handles them like real input. Vanilla's lists use the mouse position of the last drawn frame, so wait for a frame after moving the cursor (`ClientGameTestContext.moveCursor` does), and presses on the same server within 250 ms count as a double click.
+- `ClientGameTestContext.atSpeed` makes the client run more ticks per second, to shorten countdowns. Do not use it where the test compares times.
+- Vanilla 1.8.9 can never show the answer to its ping for old versions, because it releases the request twice and closes the connection. The tests only check that this ping is sent.
+- To check that the tests can fail, break one feature at a time (for example remove a mixin from `mixins.serverlist.json`), run its group, confirm the expected assertion fails, and restore the code.
+- Run the client game tests with `./gradlew runClientGameTest`, which starts from a fresh run directory and fails if the game exits with a non-zero code. Run them twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode and the "Open in OneConfig" button.
+- Keep both test suites passing and extend them when behavior changes. A successful build does not prove that the mixins have the intended effect; only the client game tests do.
+- `README.md` describes how to run the tests, including on a headless machine.
 
 ### Releases and changelog
 
