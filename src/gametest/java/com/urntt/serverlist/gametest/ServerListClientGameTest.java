@@ -29,6 +29,7 @@ final class ServerListClientGameTest {
 		GROUPS.put("multiplayer", MultiplayerGameTest::new);
 		GROUPS.put("reconnect", ReconnectGameTest::new);
 		GROUPS.put("joinActions", JoinActionsGameTest::new);
+		GROUPS.put("joinInputs", JoinInputsGameTest::new);
 		GROUPS.put("vanillaServer", VanillaServerGameTest::new);
 	}
 

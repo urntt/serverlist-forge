@@ -62,12 +62,19 @@ public abstract class ListButton extends GuiButton implements RowWidget {
 	public static <T> ListButton cycle(
 			final int width, final String caption, final List<T> values, final T initialValue, final Function<T, String> label,
 			final Function<T, String> tooltipKey, final Consumer<T> setter) {
+		return cycle(width, values, initialValue, value -> Texts.caption(caption, label.apply(value)), tooltipKey, setter);
+	}
+
+	/** Like {@link #cycle(int, String, List, Object, Function, Function, Consumer)}, but shows only the value. */
+	public static <T> ListButton cycle(
+			final int width, final List<T> values, final T initialValue, final Function<T, String> label,
+			final Function<T, String> tooltipKey, final Consumer<T> setter) {
 		return new ListButton(width) {
 			private T value = initialValue;
 
 			@Override
 			protected String label() {
-				return Texts.caption(caption, label.apply(this.value));
+				return label.apply(this.value);
 			}
 
 			@Override

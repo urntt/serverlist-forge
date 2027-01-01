@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.urntt.serverlist.automation.AutomationKeys;
 import com.urntt.serverlist.automation.JoinAction;
 import com.urntt.serverlist.automation.JoinTrigger;
+import com.urntt.serverlist.automation.SlotClick;
 import com.urntt.serverlist.compat.oneconfig.OneConfigLabels;
 import com.urntt.serverlist.config.ConfigMode;
 import com.urntt.serverlist.config.SettingKeys;
@@ -106,8 +107,8 @@ class TranslationsTest {
 				ReconnectControls.GAVE_UP_KEY));
 		addConstants(keys, SettingKeys.class);
 		addConstants(keys, AutomationKeys.class);
-		// The suffix, and a name that vanilla translates.
-		keys.removeAll(Arrays.asList(SettingKeys.TOOLTIP, AutomationKeys.TOOLTIP, SettingKeys.CONTROLS));
+		// The suffix, a name that vanilla translates, and a prefix.
+		keys.removeAll(Arrays.asList(SettingKeys.TOOLTIP, AutomationKeys.TOOLTIP, SettingKeys.CONTROLS, AutomationKeys.CLICK));
 
 		for (String key : Arrays.asList(SettingKeys.DRAG_TO_REORDER, SettingKeys.SEARCH_BOX, SettingKeys.SHOW_PING_MS,
 				SettingKeys.PAUSE_MENU_BUTTON, SettingKeys.FASTER_SERVER_PINGS, SettingKeys.SKIP_REVERSE_DNS,
@@ -115,7 +116,8 @@ class TranslationsTest {
 				SettingKeys.RECONNECT_MAX_ATTEMPTS, SettingKeys.RECONNECT_KEYWORDS, SettingKeys.JOIN_ACTIONS)) {
 			keys.add(key + SettingKeys.TOOLTIP);
 		}
-		for (String key : Arrays.asList(AutomationKeys.RECONNECT, AutomationKeys.DELAY)) {
+		for (String key : Arrays.asList(AutomationKeys.RECONNECT, AutomationKeys.KEY_HINT, AutomationKeys.CLICK,
+				AutomationKeys.HOLD, AutomationKeys.DELAY)) {
 			keys.add(key + AutomationKeys.TOOLTIP);
 		}
 		for (ConfigMode mode : ConfigMode.values()) {
@@ -126,6 +128,9 @@ class TranslationsTest {
 		}
 		for (JoinAction.Type type : JoinAction.Type.values()) {
 			keys.addAll(Arrays.asList(type.labelKey(), type.tooltipKey()));
+		}
+		for (SlotClick click : SlotClick.values()) {
+			keys.add(click.labelKey());
 		}
 		return keys;
 	}

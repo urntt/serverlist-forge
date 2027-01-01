@@ -54,18 +54,23 @@ final class SimulatedInput {
 
 	void pressKey(final int keyCode, final char character) {
 		this.heldKeys.add(keyCode);
-		addKeyEvent(keyCode, true, character);
+		addKeyEvent(keyCode, true, false, character);
+	}
+
+	/** Reports the key again, like a keyboard does while the key is held. */
+	void repeatKey(final int keyCode) {
+		addKeyEvent(keyCode, true, true, '\0');
 	}
 
 	void releaseKey(final int keyCode) {
 		this.heldKeys.remove(keyCode);
-		addKeyEvent(keyCode, false, '\0');
+		addKeyEvent(keyCode, false, false, '\0');
 		buffer(Keyboard.class, "keyDownBuffer").put(keyCode, (byte) 0);
 	}
 
 	/** Types a character without naming its key, as an input method does. */
 	void type(final char character) {
-		addKeyEvent(Keyboard.KEY_NONE, true, character);
+		addKeyEvent(Keyboard.KEY_NONE, true, false, character);
 	}
 
 	/** Holds the keys and buttons that were pressed and not released yet for the current tick. */
@@ -86,10 +91,11 @@ final class SimulatedInput {
 		events.flip();
 	}
 
-	private static void addKeyEvent(final int keyCode, final boolean pressed, final char character) {
+	private static void addKeyEvent(final int keyCode, final boolean pressed, final boolean repeat, final char character) {
 		ByteBuffer events = buffer(Keyboard.class, "readBuffer");
 		events.compact();
-		events.putInt(keyCode).put((byte) (pressed ? 1 : 0)).putInt(character).putLong(System.nanoTime()).put((byte) 0);
+		events.putInt(keyCode).put((byte) (pressed ? 1 : 0)).putInt(character).putLong(System.nanoTime())
+				.put((byte) (repeat ? 1 : 0));
 		events.flip();
 	}
 

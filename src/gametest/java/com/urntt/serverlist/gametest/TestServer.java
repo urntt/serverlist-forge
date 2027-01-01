@@ -2,16 +2,22 @@ package com.urntt.serverlist.gametest;
 
 import com.mojang.authlib.GameProfile;
 import io.netty.bootstrap.ServerBootstrap;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
@@ -19,8 +25,10 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.block.Block;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.entity.player.PlayerCapabilities;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -28,19 +36,25 @@ import net.minecraft.network.EnumConnectionState;
 import net.minecraft.network.EnumPacketDirection;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
+import net.minecraft.network.PacketBuffer;
 import net.minecraft.network.ServerStatusResponse;
 import net.minecraft.network.handshake.client.C00Handshake;
 import net.minecraft.network.login.client.C00PacketLoginStart;
 import net.minecraft.network.login.server.S00PacketDisconnect;
 import net.minecraft.network.login.server.S02PacketLoginSuccess;
 import net.minecraft.network.play.client.C01PacketChatMessage;
+import net.minecraft.network.play.client.C03PacketPlayer;
+import net.minecraft.network.play.client.C07PacketPlayerDigging;
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.client.C09PacketHeldItemChange;
+import net.minecraft.network.play.client.C0BPacketEntityAction;
+import net.minecraft.network.play.client.C0DPacketCloseWindow;
 import net.minecraft.network.play.client.C0EPacketClickWindow;
 import net.minecraft.network.play.server.S00PacketKeepAlive;
 import net.minecraft.network.play.server.S01PacketJoinGame;
 import net.minecraft.network.play.server.S07PacketRespawn;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S21PacketChunkData;
 import net.minecraft.network.play.server.S2DPacketOpenWindow;
 import net.minecraft.network.play.server.S2EPacketCloseWindow;
 import net.minecraft.network.play.server.S2FPacketSetSlot;
@@ -58,10 +72,11 @@ import net.minecraft.util.MessageSerializer2;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
+import net.minecraft.world.biome.BiomeGenBase;
 
 /**
  * A small 1.8.9 server in offline mode on a local port, which answers pings, lets one player at a time fly in an empty
- * world, and does what a test asks for. It speaks the protocol through the game's own packet classes. It can do things
+ * world, or walk on the ground, and does what a test asks for. It speaks the protocol through the game's own packet classes. It can do things
  * that {@link VanillaServer} cannot, for example open a menu or move the player like a proxy.
  */
 final class TestServer implements AutoCloseable {
@@ -70,9 +85,19 @@ final class TestServer implements AutoCloseable {
 	static final int OTHER_DIMENSION = -1;
 	private static final int MENU_ID = 1;
 	private static final int MENU_SLOTS = 27;
+	/** Names the item at the cursor instead of a slot of a window. */
+	private static final int CURSOR = -1;
 	/** The first hotbar slot in the packets about the player's inventory. */
 	private static final int FIRST_HOTBAR_SLOT = 36;
 	private static final int KEEP_ALIVE_SECONDS = 5;
+	/** The chunks with ground reach this far from the one the player starts in, in each direction. */
+	private static final int GROUND_CHUNKS = 2;
+	/** The player's feet; the ground ends right below. */
+	private static final int GROUND_HEIGHT = 80;
+	private static final int SECTION_HEIGHT = 16;
+	private static final int BLOCKS_IN_SECTION = SECTION_HEIGHT * SECTION_HEIGHT * SECTION_HEIGHT;
+	/** What a click that does not aim at a block names as its side. */
+	private static final int NO_SIDE = 255;
 
 	private final NioEventLoopGroup threads = new NioEventLoopGroup(1);
 	private final InetAddress address = InetAddress.getLoopbackAddress();
@@ -84,6 +109,12 @@ final class TestServer implements AutoCloseable {
 	/** The player's connection, or the last one's. */
 	private volatile Channel player;
 	private volatile String loginRefusal;
+	private volatile boolean ground;
+	private volatile String menuCommand;
+	private volatile int menuSlot;
+	/** What the player's client last said about itself. */
+	private volatile double playerZ;
+	private volatile boolean sneaking;
 
 	TestServer() {
 		this.start();
@@ -137,7 +168,29 @@ final class TestServer implements AutoCloseable {
 		return channel != null && channel.isOpen();
 	}
 
-	/** What the player sent, in order: {@code chat <text>}, {@code hold <slot>}, {@code use <item>} and {@code click <slot>}. */
+	/** Lets players walk on the ground from now on, looking down at it, instead of flying in an empty world. */
+	void useGround() {
+		this.ground = true;
+	}
+
+	/** Opens a menu with an item in this slot whenever the player sends {@code command}. Clicks do not move the item. */
+	void openMenuOn(final String command, final int slot) {
+		this.menuCommand = command;
+		this.menuSlot = slot;
+	}
+
+	double playerZ() {
+		return this.playerZ;
+	}
+
+	boolean isSneaking() {
+		return this.sneaking;
+	}
+
+	/**
+	 * What the player sent, in order: {@code chat <text>}, {@code hold <slot>}, {@code use <item>}, {@code click <slot>},
+	 * {@code close menu}, {@code attack block}, {@code break block} and {@code drop stack}.
+	 */
 	List<String> received() {
 		return new ArrayList<>(this.received);
 	}
@@ -162,7 +215,11 @@ final class TestServer implements AutoCloseable {
 
 	/** Puts an item into the player's hotbar, whose slots are counted from 1. */
 	void giveHotbarItem(final int slot, final Item item) {
-		this.player.writeAndFlush(new S2FPacketSetSlot(0, FIRST_HOTBAR_SLOT + slot - 1, new ItemStack(item)));
+		this.giveHotbarItem(slot, item, 1);
+	}
+
+	void giveHotbarItem(final int slot, final Item item, final int count) {
+		this.player.writeAndFlush(new S2FPacketSetSlot(0, FIRST_HOTBAR_SLOT + slot - 1, new ItemStack(item, count)));
 	}
 
 	void openEmptyMenu() {
@@ -181,15 +238,49 @@ final class TestServer implements AutoCloseable {
 	/** What a proxy does to move the player to another of its servers: the client gets a new world, in the Nether. */
 	void moveToAnotherServer() {
 		this.player.write(new S07PacketRespawn(OTHER_DIMENSION, EnumDifficulty.PEACEFUL, WorldType.FLAT, WorldSettings.GameType.SURVIVAL));
-		sendPlayer(this.player);
+		this.sendPlayer(this.player, false);
 	}
 
-	private static void sendPlayer(final Channel channel) {
+	private void sendPlayer(final Channel channel, final boolean sky) {
+		this.sneaking = false;
+		if (this.ground) {
+			for (int x = -GROUND_CHUNKS; x <= GROUND_CHUNKS; x++) {
+				for (int z = -GROUND_CHUNKS; z <= GROUND_CHUNKS; z++) {
+					channel.write(groundChunk(x, z, sky));
+				}
+			}
+			channel.writeAndFlush(new S08PacketPlayerPosLook(
+					0.5, GROUND_HEIGHT, 0.5, 0, 90, EnumSet.noneOf(S08PacketPlayerPosLook.EnumFlags.class)));
+			return;
+		}
 		PlayerCapabilities flying = new PlayerCapabilities();
 		flying.allowFlying = true;
 		flying.isFlying = true;
 		channel.write(new S39PacketPlayerAbilities(flying));
-		channel.writeAndFlush(new S08PacketPlayerPosLook(0.5, 80, 0.5, 0, 0, EnumSet.noneOf(S08PacketPlayerPosLook.EnumFlags.class)));
+		channel.writeAndFlush(new S08PacketPlayerPosLook(0.5, GROUND_HEIGHT, 0.5, 0, 0, EnumSet.noneOf(S08PacketPlayerPosLook.EnumFlags.class)));
+	}
+
+	/** A chunk with a layer of dirt as high as one section. Only worlds with a sky have light from there. */
+	private static S21PacketChunkData groundChunk(final int x, final int z, final boolean sky) {
+		int lightBytes = BLOCKS_IN_SECTION / 2;
+		ByteBuffer data = ByteBuffer.allocate(BLOCKS_IN_SECTION * 2 + lightBytes * (sky ? 2 : 1) + SECTION_HEIGHT * SECTION_HEIGHT)
+				.order(ByteOrder.LITTLE_ENDIAN);
+		for (int i = 0; i < BLOCKS_IN_SECTION; i++) {
+			data.putShort((short) Block.BLOCK_STATE_IDS.get(Blocks.dirt.getDefaultState()));
+		}
+		Arrays.fill(data.array(), data.position(), data.capacity(), (byte) -1);
+		Arrays.fill(data.array(), data.capacity() - SECTION_HEIGHT * SECTION_HEIGHT, data.capacity(), (byte) BiomeGenBase.plains.biomeID);
+
+		PacketBuffer packet = new PacketBuffer(Unpooled.buffer());
+		packet.writeInt(x).writeInt(z).writeBoolean(true).writeShort(1 << GROUND_HEIGHT / SECTION_HEIGHT - 1);
+		packet.writeByteArray(data.array());
+		S21PacketChunkData chunk = new S21PacketChunkData();
+		try {
+			chunk.readPacketData(packet);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return chunk;
 	}
 
 	/** One connection: a ping or a player. */
@@ -215,16 +306,51 @@ final class TestServer implements AutoCloseable {
 			} else if (packet instanceof C00PacketLoginStart) {
 				this.logIn(context, ((C00PacketLoginStart) packet).getProfile().getName());
 			} else if (packet instanceof C01PacketChatMessage) {
-				TestServer.this.received.add("chat " + ((C01PacketChatMessage) packet).getMessage());
+				String message = ((C01PacketChatMessage) packet).getMessage();
+				TestServer.this.received.add("chat " + message);
+				if (message.equals(TestServer.this.menuCommand)) {
+					TestServer.this.openEmptyMenu();
+					TestServer.this.fillMenuSlot(TestServer.this.menuSlot);
+				}
 			} else if (packet instanceof C09PacketHeldItemChange) {
 				TestServer.this.received.add("hold " + (((C09PacketHeldItemChange) packet).getSlotId() + 1));
 			} else if (packet instanceof C08PacketPlayerBlockPlacement) {
-				ItemStack stack = ((C08PacketPlayerBlockPlacement) packet).getStack();
-				TestServer.this.received.add("use " + (stack == null ? "nothing" : stack.getItem().getRegistryName()));
+				C08PacketPlayerBlockPlacement use = (C08PacketPlayerBlockPlacement) packet;
+				ItemStack stack = use.getStack();
+				TestServer.this.received.add("use " + (stack == null ? "nothing" : stack.getItem().getRegistryName())
+						+ (use.getPlacedBlockDirection() == NO_SIDE ? "" : " on block"));
 			} else if (packet instanceof C0EPacketClickWindow) {
 				C0EPacketClickWindow click = (C0EPacketClickWindow) packet;
 				TestServer.this.received.add("click " + (click.getSlotId() + 1) + " in menu " + click.getWindowId() + ", button "
 						+ click.getUsedButton() + ", mode " + click.getMode());
+				if (TestServer.this.menuCommand != null) {
+					// The client has moved the item already.
+					context.write(new S2FPacketSetSlot(CURSOR, CURSOR, null));
+					TestServer.this.fillMenuSlot(TestServer.this.menuSlot);
+				}
+			} else if (packet instanceof C0DPacketCloseWindow) {
+				TestServer.this.received.add("close menu");
+			} else if (packet instanceof C07PacketPlayerDigging) {
+				this.dig(((C07PacketPlayerDigging) packet).getStatus());
+			} else if (packet instanceof C0BPacketEntityAction) {
+				C0BPacketEntityAction.Action action = ((C0BPacketEntityAction) packet).getAction();
+				if (action == C0BPacketEntityAction.Action.START_SNEAKING) {
+					TestServer.this.sneaking = true;
+				} else if (action == C0BPacketEntityAction.Action.STOP_SNEAKING) {
+					TestServer.this.sneaking = false;
+				}
+			} else if (packet instanceof C03PacketPlayer && ((C03PacketPlayer) packet).isMoving()) {
+				TestServer.this.playerZ = ((C03PacketPlayer) packet).getPositionZ();
+			}
+		}
+
+		private void dig(final C07PacketPlayerDigging.Action action) {
+			if (action == C07PacketPlayerDigging.Action.START_DESTROY_BLOCK) {
+				TestServer.this.received.add("attack block");
+			} else if (action == C07PacketPlayerDigging.Action.STOP_DESTROY_BLOCK) {
+				TestServer.this.received.add("break block");
+			} else if (action == C07PacketPlayerDigging.Action.DROP_ALL_ITEMS) {
+				TestServer.this.received.add("drop stack");
 			}
 		}
 
@@ -242,7 +368,7 @@ final class TestServer implements AutoCloseable {
 			TestServer.this.logins.incrementAndGet();
 			channel.write(new S01PacketJoinGame(1, WorldSettings.GameType.SURVIVAL, false, 0, EnumDifficulty.PEACEFUL, 20,
 					WorldType.FLAT, false));
-			sendPlayer(channel);
+			TestServer.this.sendPlayer(channel, true);
 			context.executor().scheduleAtFixedRate(() -> channel.writeAndFlush(new S00PacketKeepAlive(1)), KEEP_ALIVE_SECONDS,
 					KEEP_ALIVE_SECONDS, TimeUnit.SECONDS);
 		}

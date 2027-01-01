@@ -62,4 +62,14 @@ class JoinActionTest {
 			assertFalse(new JoinAction(JoinAction.Type.SEND_TEXT, "hello", delay).isValid(), "a delay of " + delay);
 		}
 	}
+
+	@Test
+	void holdingCanBeUnlimitedAndOnlyBelongsToKeys() {
+		for (double hold : new double[] {0, 0.05, 1_000_000, -1}) {
+			assertTrue(new JoinAction(JoinAction.Type.PRESS_INPUT, "key.keyboard.w", 0, hold, SlotClick.LEFT).isValid(), "a hold of " + hold);
+		}
+		assertFalse(new JoinAction(JoinAction.Type.PRESS_INPUT, "key.keyboard.w", 0, Double.NaN, SlotClick.LEFT).isValid());
+		JoinAction text = new JoinAction(JoinAction.Type.SEND_TEXT, "hello", 0, Double.NaN, SlotClick.RIGHT);
+		assertEquals(text("hello"), text, "a text has neither a hold nor a way to click");
+	}
 }

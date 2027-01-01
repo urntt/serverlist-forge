@@ -16,6 +16,10 @@ public final class AutomationKeys {
 	public static final String ACTION = PREFIX + "action";
 	public static final String TEXT_HINT = ACTION + ".textHint";
 	public static final String SLOT_HINT = ACTION + ".slotHint";
+	public static final String KEY_HINT = ACTION + ".keyHint";
+	public static final String RECORDING = ACTION + ".recording";
+	public static final String CLICK = ACTION + ".click";
+	public static final String HOLD = ACTION + ".hold";
 	public static final String DELAY = ACTION + ".delay";
 	public static final String MOVE_UP = ACTION + ".moveUp";
 	public static final String MOVE_DOWN = ACTION + ".moveDown";

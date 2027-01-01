@@ -33,6 +33,8 @@ public final class ServerAutomation {
 	private static final String TYPE_KEY = "type";
 	private static final String VALUE_KEY = "value";
 	private static final String DELAY_KEY = "delay";
+	private static final String HOLD_KEY = "hold";
+	private static final String CLICK_KEY = "click";
 	private static final int STRING_TAG = 8;
 	private static final int COMPOUND_TAG = 10;
 	/** What {@link NBTTagCompound#hasKey(String, int)} takes for any number. */
@@ -97,6 +99,12 @@ public final class ServerAutomation {
 		if (action.delaySeconds() != 0) {
 			tag.setDouble(DELAY_KEY, action.delaySeconds());
 		}
+		if (action.holdSeconds() != 0) {
+			tag.setDouble(HOLD_KEY, action.holdSeconds());
+		}
+		if (action.click() != SlotClick.LEFT) {
+			tag.setString(CLICK_KEY, action.click().serializedName());
+		}
 		return tag;
 	}
 
@@ -147,14 +155,26 @@ public final class ServerAutomation {
 
 	private static JoinAction parseAction(final NBTTagCompound tag) throws DamagedException {
 		JoinAction.Type type = parseEnum(tag, TYPE_KEY, JoinAction.Type.values(), JoinAction.Type::serializedName);
-		if (!tag.hasKey(VALUE_KEY, STRING_TAG) || tag.hasKey(DELAY_KEY) && !tag.hasKey(DELAY_KEY, NUMBER_TAG)) {
+		if (!tag.hasKey(VALUE_KEY, STRING_TAG)) {
 			throw new DamagedException();
 		}
-		JoinAction action = new JoinAction(type, tag.getString(VALUE_KEY), tag.getDouble(DELAY_KEY));
+		SlotClick click = tag.hasKey(CLICK_KEY)
+				? parseEnum(tag, CLICK_KEY, SlotClick.values(), SlotClick::serializedName)
+				: SlotClick.LEFT;
+		JoinAction action = new JoinAction(
+				type, tag.getString(VALUE_KEY), parseSeconds(tag, DELAY_KEY), parseSeconds(tag, HOLD_KEY), click);
 		if (!action.isValid()) {
 			throw new DamagedException();
 		}
 		return action;
+	}
+
+	/** Reads a time, which is left out if it is 0. */
+	private static double parseSeconds(final NBTTagCompound tag, final String key) throws DamagedException {
+		if (tag.hasKey(key) && !tag.hasKey(key, NUMBER_TAG)) {
+			throw new DamagedException();
+		}
+		return tag.getDouble(key);
 	}
 
 	private static <T> T parseEnum(final NBTTagCompound tag, final String key, final T[] values, final Function<T, String> name)

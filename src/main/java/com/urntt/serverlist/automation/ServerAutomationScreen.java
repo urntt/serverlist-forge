@@ -4,6 +4,7 @@ import com.urntt.serverlist.ServerListMod;
 import com.urntt.serverlist.Texts;
 import com.urntt.serverlist.config.NumberRules;
 import com.urntt.serverlist.config.Seconds;
+import com.urntt.serverlist.config.SettingKeys;
 import com.urntt.serverlist.ui.ListButton;
 import com.urntt.serverlist.ui.ListText;
 import com.urntt.serverlist.ui.ListTextField;
@@ -11,14 +12,20 @@ import com.urntt.serverlist.ui.NumberInput;
 import com.urntt.serverlist.ui.RowWidget;
 import com.urntt.serverlist.ui.WidgetListScreen;
 import com.urntt.serverlist.ui.WidgetRowList;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.I18n;
+import net.minecraft.util.EnumChatFormatting;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
 /**
  * Edits the automatic reconnecting choice and the join actions of one server.
@@ -39,6 +46,8 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 	private static final int SMALL_BUTTON_WIDTH = 20;
 	private static final int SMALL_BUTTON_STEP = SMALL_BUTTON_WIDTH + GAP;
 	private static final int TYPE_WIDTH = WIDTH - 3 * SMALL_BUTTON_STEP;
+	/** Width of a widget that shares its line with another one. */
+	private static final int HALF_WIDTH = (WIDTH - GAP) / 2;
 	/** Distance between the lines of an action. */
 	private static final int LINE_STEP = BUTTON_HEIGHT + GAP / 2;
 	/** An action takes three lines of widgets, with a wider gap to the next action. */
@@ -51,6 +60,12 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 	private ReconnectOverride reconnect;
 	private JoinTrigger trigger;
 	private GuiButton doneButton;
+	/** The action whose keys the player is choosing now, or {@code null}. */
+	private ActionDraft recording;
+	/** The Shift, Ctrl and Alt keys that are down while recording. */
+	private final Set<Integer> heldModifiers = new HashSet<>();
+	/** The one of them that was pressed last. Releasing it before pressing another key chooses it. */
+	private int pressedModifier;
 
 	public ServerAutomationScreen(final GuiScreen parent, final ServerData server) {
 		super(parent, AutomationKeys.TITLE);
@@ -109,27 +124,117 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 			this.rebuildRows();
 		});
 
-		String hint = draft.type.usesSlot()
-				? I18n.format(AutomationKeys.SLOT_HINT, draft.type.slots())
-				: I18n.format(AutomationKeys.TEXT_HINT);
-		ListTextField value = new ListTextField(WIDTH, JoinAction.MAX_TEXT_LENGTH, hint, draft.value(),
-				text -> draft.isValueValid(), text -> {
-					draft.setValue(text);
-					this.updateDoneButton();
-				});
-		NumberInput delay = new NumberInput(WIDTH, NumberInput.WIDE_FIELD, AutomationKeys.DELAY,
-				AutomationKeys.DELAY + AutomationKeys.TOOLTIP, JoinAction.DELAY_SECONDS, Seconds::label, draft.delay, changed -> {
-					draft.delay = changed.text();
-					this.updateDoneButton();
-				});
-
 		WidgetRowList.Row row = new WidgetRowList.Row(ACTION_ROW_HEIGHT)
 				.add(type, 0, 0)
 				.add(up, TYPE_WIDTH + GAP, 0)
 				.add(down, TYPE_WIDTH + GAP + SMALL_BUTTON_STEP, 0)
-				.add(remove, TYPE_WIDTH + GAP + 2 * SMALL_BUTTON_STEP, 0)
-				.add(value, 0, LINE_STEP);
-		return delay.addTo(row, 0, 2 * LINE_STEP);
+				.add(remove, TYPE_WIDTH + GAP + 2 * SMALL_BUTTON_STEP, 0);
+		switch (draft.type) {
+			case CLICK_MENU_SLOT:
+				row.add(this.valueField(draft, HALF_WIDTH), 0, LINE_STEP);
+				row.add(ListButton.cycle(HALF_WIDTH, Arrays.asList(SlotClick.values()), draft.click,
+						value -> I18n.format(value.labelKey()), value -> AutomationKeys.CLICK + AutomationKeys.TOOLTIP,
+						value -> draft.click = value), HALF_WIDTH + GAP, LINE_STEP);
+				return this.delay(draft, WIDTH, NumberInput.WIDE_FIELD).addTo(row, 0, 2 * LINE_STEP);
+			case PRESS_INPUT:
+				row.add(this.recordButton(draft), 0, LINE_STEP);
+				new NumberInput(HALF_WIDTH, NumberInput.NARROW_FIELD, AutomationKeys.HOLD,
+						AutomationKeys.HOLD + AutomationKeys.TOOLTIP, JoinAction.HOLD_SECONDS, ServerAutomationScreen::holdLabel,
+						draft.hold, changed -> {
+							draft.hold = changed.text();
+							this.updateDoneButton();
+						}).addTo(row, 0, 2 * LINE_STEP);
+				return this.delay(draft, HALF_WIDTH, NumberInput.NARROW_FIELD).addTo(row, HALF_WIDTH + GAP, 2 * LINE_STEP);
+			default:
+				row.add(this.valueField(draft, WIDTH), 0, LINE_STEP);
+				return this.delay(draft, WIDTH, NumberInput.WIDE_FIELD).addTo(row, 0, 2 * LINE_STEP);
+		}
+	}
+
+	private ListTextField valueField(final ActionDraft draft, final int width) {
+		String hint = draft.type.usesSlot()
+				? I18n.format(AutomationKeys.SLOT_HINT, draft.type.slots())
+				: I18n.format(AutomationKeys.TEXT_HINT);
+		return new ListTextField(width, JoinAction.MAX_TEXT_LENGTH, hint, draft.value(), text -> draft.isValueValid(), text -> {
+			draft.setValue(text);
+			this.updateDoneButton();
+		});
+	}
+
+	private NumberInput delay(final ActionDraft draft, final int width, final int fieldWidth) {
+		return new NumberInput(width, fieldWidth, AutomationKeys.DELAY, AutomationKeys.DELAY + AutomationKeys.TOOLTIP,
+				JoinAction.DELAY_SECONDS, Seconds::label, draft.delay, changed -> {
+					draft.delay = changed.text();
+					this.updateDoneButton();
+				});
+	}
+
+	private static String holdLabel(final double seconds) {
+		return seconds < 0 ? I18n.format(SettingKeys.UNLIMITED) : Seconds.label(seconds);
+	}
+
+	/** Shows the keys of an action and, once clicked, takes the next key or mouse button the player presses. */
+	private ListButton recordButton(final ActionDraft draft) {
+		String keys = InputCombo.parse(draft.input).map(InputCombo::label).orElseGet(() -> I18n.format(AutomationKeys.KEY_HINT));
+		// Styled like vanilla's Controls screen while it waits for a key.
+		String label = draft != this.recording ? keys : EnumChatFormatting.WHITE + "> " + EnumChatFormatting.YELLOW
+				+ I18n.format(AutomationKeys.RECORDING) + EnumChatFormatting.WHITE + " <";
+		// The cursor is still on the button while it waits, and the tooltip would cover what it asks for.
+		String tooltipKey = draft != this.recording ? AutomationKeys.KEY_HINT + AutomationKeys.TOOLTIP : null;
+		return ListButton.labelled(WIDTH, label, tooltipKey, () -> {
+			this.recording = draft;
+			this.pressedModifier = Keyboard.KEY_NONE;
+			this.heldModifiers.clear();
+			InputCombo.MODIFIERS.stream().filter(Keyboard::isKeyDown).forEach(this.heldModifiers::add);
+			this.rebuildRows();
+		});
+	}
+
+	/** Whether the next key or mouse button is meant for an action and not for the screen or the game. */
+	public boolean isRecording() {
+		return this.recording != null;
+	}
+
+	private void record(final int key) {
+		InputCombo.pressed(key, this.heldModifiers).ifPresent(combo -> {
+			this.recording.input = combo.serialize();
+			this.recording = null;
+			this.rebuildRows();
+		});
+	}
+
+	/** While recording, this keeps the key from vanilla, which closes the screen or takes a screenshot for some. */
+	@Override
+	public void handleKeyboardInput() throws IOException {
+		if (!this.isRecording()) {
+			super.handleKeyboardInput();
+			return;
+		}
+		int key = Keyboard.getEventKey();
+		boolean pressed = Keyboard.getEventKeyState();
+		if (InputCombo.MODIFIERS.contains(key)) {
+			if (pressed) {
+				this.heldModifiers.add(key);
+				this.pressedModifier = key;
+			} else {
+				this.heldModifiers.remove(key);
+				if (key == this.pressedModifier) {
+					this.record(key);
+				}
+			}
+		} else if (pressed && !Keyboard.isRepeatEvent()) {
+			// The key that was down when recording started repeats.
+			this.record(key);
+		}
+	}
+
+	@Override
+	public void handleMouseInput() throws IOException {
+		if (this.isRecording() && Mouse.getEventButtonState()) {
+			this.record(KeyNames.mouseButton(Mouse.getEventButton()));
+		} else {
+			super.handleMouseInput();
+		}
 	}
 
 	private void addAction() {
@@ -182,13 +287,16 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 	}
 
 	/**
-	 * An action being edited. The text and the slot are kept apart, so trying another type does not lose them. The delay
-	 * is kept as typed, because it need not be a valid number yet.
+	 * An action being edited. The text, the slot and the keys are kept apart, so trying another type does not lose them.
+	 * The times are kept as typed, because they need not be valid numbers yet.
 	 */
 	private static final class ActionDraft {
 		private JoinAction.Type type = JoinAction.Type.SEND_TEXT;
 		private String text = "";
 		private String slot = "";
+		private SlotClick click = SlotClick.LEFT;
+		private String input = "";
+		private String hold = "0";
 		private String delay = "1";
 
 		private ActionDraft() {
@@ -196,19 +304,34 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 
 		private ActionDraft(final JoinAction action) {
 			this.type = action.type();
+			this.click = action.click();
+			this.hold = NumberRules.format(action.holdSeconds());
 			this.delay = NumberRules.format(action.delaySeconds());
 			this.setValue(action.value());
 		}
 
 		private String value() {
-			return this.type.usesSlot() ? this.slot : this.text;
+			switch (this.type) {
+				case SEND_TEXT:
+					return this.text;
+				case PRESS_INPUT:
+					return this.input;
+				default:
+					return this.slot;
+			}
 		}
 
 		private void setValue(final String value) {
-			if (this.type.usesSlot()) {
-				this.slot = value;
-			} else {
-				this.text = value;
+			switch (this.type) {
+				case SEND_TEXT:
+					this.text = value;
+					break;
+				case PRESS_INPUT:
+					this.input = value;
+					break;
+				default:
+					this.slot = value;
+					break;
 			}
 		}
 
@@ -221,7 +344,8 @@ public final class ServerAutomationScreen extends WidgetListScreen {
 		}
 
 		private JoinAction toAction() {
-			return new JoinAction(this.type, this.value(), JoinAction.DELAY_SECONDS.parse(this.delay).orElse(Double.NaN));
+			return new JoinAction(this.type, this.value(), JoinAction.DELAY_SECONDS.parse(this.delay).orElse(Double.NaN),
+					JoinAction.HOLD_SECONDS.parse(this.hold).orElse(Double.NaN), this.click);
 		}
 	}
 }

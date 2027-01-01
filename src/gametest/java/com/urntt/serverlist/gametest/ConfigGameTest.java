@@ -27,6 +27,7 @@ import com.urntt.serverlist.config.SettingValues;
 import com.urntt.serverlist.ui.ListButton;
 import com.urntt.serverlist.ui.ListSlider;
 import com.urntt.serverlist.ui.WidgetListScreen;
+import com.urntt.serverlist.ui.WidgetRowList;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -382,7 +383,7 @@ final class ConfigGameTest implements ClientGameTest {
 
 		ServerData server = new ServerData("Server", "server.example", false);
 		List<JoinAction> actions = Arrays.stream(JoinAction.Type.values())
-				.map(type -> new JoinAction(type, type.usesSlot() ? "1" : "/command", 1)).collect(Collectors.toList());
+				.map(type -> new JoinAction(type, exampleValue(type), 1)).collect(Collectors.toList());
 		for (JoinTrigger trigger : JoinTrigger.values()) {
 			this.context.runOnClient(client -> new ServerAutomation(ReconnectOverride.FOLLOW, trigger, actions).applyTo(server));
 			this.context.setScreen(() -> new ServerAutomationScreen(null, server));
@@ -392,6 +393,9 @@ final class ConfigGameTest implements ClientGameTest {
 		this.context.setScreen(() -> new ServerAutomationScreen(null, server));
 		this.context.moveCursor(0, 0);
 		this.context.takeScreenshot("join-actions-small-" + language);
+		WidgetRowList list = ((WidgetListScreen) TestSupport.screen(this.context)).list();
+		this.context.runOnClient(client -> list.scrollBy(list.func_148135_f()));
+		this.context.takeScreenshot("join-actions-small-end-" + language);
 		this.openKeywords();
 		this.context.takeScreenshot("keywords-small-" + language);
 		LOGGER.info("Lines of the tooltips in {}: {}", language, tallest);
@@ -399,6 +403,13 @@ final class ConfigGameTest implements ClientGameTest {
 		check(tallest.containsKey(JoinAction.Type.CLICK_MENU_SLOT.tooltipKey()), "the join actions should show tooltips");
 		this.context.setWindow(TestSupport.WINDOW_WIDTH, TestSupport.WINDOW_HEIGHT, TestSupport.ROOMY_GUI_SCALE);
 		this.context.setScreen(() -> null);
+	}
+
+	private static String exampleValue(final JoinAction.Type type) {
+		if (type == JoinAction.Type.PRESS_INPUT) {
+			return "key.keyboard.left.shift+key.keyboard.left.control+key.keyboard.left.alt+key.mouse.right";
+		}
+		return type.usesSlot() ? "1" : "/command";
 	}
 
 	/** The number of lines of the tooltips of the first {@code limit} buttons in the open screen's list, by their keys. */

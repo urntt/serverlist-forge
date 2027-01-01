@@ -5,6 +5,7 @@ import com.urntt.serverlist.config.Seconds;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiDownloadTerrain;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
@@ -27,6 +28,9 @@ import org.apache.logging.log4j.Logger;
  * open and has an item in the slot. It then waits for its own delay. If an action cannot run within {@link
  * #WAIT_LIMIT_TICKS}, it and the actions after it are skipped, because they usually build on each other.
  *
+ * <p>An action that holds a key for some time finishes when the time is over. If it holds the key without a limit, the
+ * next action follows at once, and the key stays pressed until the session ends.
+ *
  * <p>What an action sends is never logged or shown, because it can be a password.
  */
 public final class JoinActionRunner {
@@ -39,31 +43,33 @@ public final class JoinActionRunner {
 	private static ServerSession joined;
 	private static JoinActionRunner running;
 
-	private final ServerSession session;
 	private final List<JoinAction> actions;
 	private int index;
 	/** Ticks for which the current action could not run yet. */
 	private int waitedTicks;
 	/** Ticks for which the current action could run without interruption. */
 	private int readyTicks;
+	/** The keys that the previous action still holds, which the current action waits for, or {@code null}. */
+	private SimulatedInput holding;
 
-	private JoinActionRunner(final ServerSession session, final List<JoinAction> actions) {
-		this.session = session;
+	private JoinActionRunner(final List<JoinAction> actions) {
 		this.actions = actions;
 	}
 
-	/** Called every client tick. */
+	/** Called at the start of every client tick, because vanilla handles key presses in the middle of one. */
 	public static void tick(final Minecraft minecraft) {
 		ServerSession session = ServerSession.current();
 		boolean inWorld = minecraft.theWorld != null && minecraft.thePlayer != null;
 		if (inWorld && session != null && session != joined) {
 			start(session);
 		}
-		if (running == null) {
+		if (joined == null || joined != session || !ServerListMod.settings().joinActions()
+				|| minecraft.currentScreen instanceof GuiDisconnected) {
+			running = null;
+			SimulatedInput.releaseAll();
 			return;
 		}
-		if (running.session != session || !ServerListMod.settings().joinActions()) {
-			running = null;
+		if (running == null) {
 			return;
 		}
 		// No world is shown while it loads, also when a proxy moves the player to another server. That time does not count
@@ -84,13 +90,18 @@ public final class JoinActionRunner {
 			return;
 		}
 		LOGGER.info("Running {} join actions", automation.actions().size());
-		running = new JoinActionRunner(session, automation.actions());
+		running = new JoinActionRunner(automation.actions());
 	}
 
 	/** Runs one tick of the current action and returns whether all actions are finished. */
 	private boolean advance(final Minecraft minecraft, final EntityPlayerSP player) {
+		if (this.holding != null && this.holding.isPressed()) {
+			return false;
+		}
+		this.holding = null;
+
 		JoinAction action = this.actions.get(this.index);
-		if (!canRun(player, action)) {
+		if (!canRun(minecraft, player, action)) {
 			this.readyTicks = 0;
 			if (++this.waitedTicks < WAIT_LIMIT_TICKS) {
 				return false;
@@ -102,30 +113,36 @@ public final class JoinActionRunner {
 		if (this.readyTicks++ < Seconds.toTicks(action.delaySeconds())) {
 			return false;
 		}
-		run(minecraft, player, action);
+		if (action.type() == JoinAction.Type.PRESS_INPUT && !SimulatedInput.closeAutomaticPause(minecraft)) {
+			return false;
+		}
+		this.run(minecraft, player, action);
 		this.readyTicks = 0;
 		this.waitedTicks = 0;
 		return ++this.index == this.actions.size();
 	}
 
 	/**
-	 * Whether {@code action} can run now. This looks at the open menu instead of the open screen, because the pause menu
-	 * opens by itself while the game's window is in the background.
+	 * Whether {@code action} can run now. For most actions, this looks at the open menu instead of the open screen, because
+	 * the pause menu opens by itself while the game's window is in the background.
 	 */
-	private static boolean canRun(final EntityPlayerSP player, final JoinAction action) {
+	private static boolean canRun(final Minecraft minecraft, final EntityPlayerSP player, final JoinAction action) {
 		switch (action.type()) {
 			case USE_HOTBAR_ITEM:
 				return !hasServerMenu(player) && player.inventory.getStackInSlot(action.slotIndex()) != null;
 			case CLICK_MENU_SLOT:
 				return hasServerMenu(player) && hasMenuItem(player, action.slotIndex());
+			case PRESS_INPUT:
+				return SimulatedInput.canPress(minecraft, player, action.input());
 			case SEND_TEXT:
 			default:
 				return true;
 		}
 	}
 
-	private static boolean hasServerMenu(final EntityPlayerSP player) {
-		return player.openContainer != player.inventoryContainer;
+	/** Whether a menu from the server is open. The creative inventory is a menu of its own, but with the inventory's number. */
+	static boolean hasServerMenu(final EntityPlayerSP player) {
+		return player.openContainer.windowId != player.inventoryContainer.windowId;
 	}
 
 	/** Whether the open menu itself, not the player's inventory below it, has an item in the slot. */
@@ -138,14 +155,19 @@ public final class JoinActionRunner {
 		return slot.inventory != player.inventory && slot.getHasStack();
 	}
 
-	private static void run(final Minecraft minecraft, final EntityPlayerSP player, final JoinAction action) {
+	private void run(final Minecraft minecraft, final EntityPlayerSP player, final JoinAction action) {
 		switch (action.type()) {
 			case USE_HOTBAR_ITEM:
 				player.inventory.currentItem = action.slotIndex();
 				useHeldItem(minecraft, player);
 				break;
 			case CLICK_MENU_SLOT:
-				minecraft.playerController.windowClick(player.openContainer.windowId, action.slotIndex(), 0, 0, player);
+				minecraft.playerController.windowClick(player.openContainer.windowId, action.slotIndex(), action.click().button(),
+						action.click().mode(), player);
+				break;
+			case PRESS_INPUT:
+				SimulatedInput input = SimulatedInput.press(minecraft, action.input(), action.holdSeconds());
+				this.holding = action.holdSeconds() < 0 ? null : input;
 				break;
 			case SEND_TEXT:
 			default:

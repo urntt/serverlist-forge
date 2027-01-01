@@ -2,6 +2,7 @@ package com.urntt.serverlist;
 
 import com.urntt.serverlist.automation.JoinActionRunner;
 import com.urntt.serverlist.automation.ServerSession;
+import com.urntt.serverlist.automation.SimulatedInput;
 import com.urntt.serverlist.config.ServerListConfigScreen;
 import com.urntt.serverlist.multiplayer.WorldSwitch;
 import com.urntt.serverlist.pause.PauseMenuButton;
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.GuiScreenAddServer;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
@@ -36,7 +38,6 @@ public final class ClientEventHandler {
 			return;
 		}
 		ServerSession.tick(this.minecraft);
-		JoinActionRunner.tick(this.minecraft);
 		if (this.minecraft.currentScreen instanceof DisconnectedScreenExt) {
 			((DisconnectedScreenExt) this.minecraft.currentScreen).serverlist$tick();
 		}
@@ -45,6 +46,37 @@ public final class ClientEventHandler {
 		}
 		while (ServerListKeyBindings.openConfig().isPressed()) {
 			this.minecraft.displayGuiScreen(new ServerListConfigScreen(this.minecraft.currentScreen));
+		}
+	}
+
+	/** Runs before other mods and vanilla look at the key bindings, which the join actions can press. */
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public void onClientTickStart(final TickEvent.ClientTickEvent event) {
+		if (event.phase == TickEvent.Phase.START) {
+			SimulatedInput.startTick(this.minecraft);
+			JoinActionRunner.tick(this.minecraft);
+		}
+	}
+
+	/** Runs after other mods have looked at the key bindings. */
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public void onClientTickEnd(final TickEvent.ClientTickEvent event) {
+		if (event.phase == TickEvent.Phase.END) {
+			SimulatedInput.endTick();
+		}
+	}
+
+	@SubscribeEvent
+	public void onKeyInput(final InputEvent.KeyInputEvent event) {
+		if (Keyboard.getEventKeyState()) {
+			SimulatedInput.onKeyPress(Keyboard.getEventKey());
+		}
+	}
+
+	@SubscribeEvent
+	public void onMouseInput(final InputEvent.MouseInputEvent event) {
+		if (Mouse.getEventButtonState()) {
+			SimulatedInput.onMousePress(Mouse.getEventButton());
 		}
 	}
 

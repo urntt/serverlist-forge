@@ -1,6 +1,7 @@
 package com.urntt.serverlist.gametest;
 
 import java.io.File;
+import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
@@ -159,6 +160,27 @@ final class ClientGameTestContext {
 		this.runOnClient(client -> ReflectionHelper.<Timer, Minecraft>getPrivateValue(Minecraft.class, client, "timer").timerSpeed = speed);
 	}
 
+	/**
+	 * Moves the game's window to the foreground or the background, as far as the game knows, and returns where it was.
+	 * Under Xvfb, nothing else decides about it. LWJGL is out of reach for mixins.
+	 */
+	boolean setFocused(final boolean focused) {
+		return this.computeOnClient(client -> {
+			try {
+				Field implementation = Display.class.getDeclaredField("display_impl");
+				implementation.setAccessible(true);
+				Object display = implementation.get(null);
+				Field field = display.getClass().getDeclaredField("focused");
+				field.setAccessible(true);
+				boolean before = field.getBoolean(display);
+				field.setBoolean(display, focused);
+				return before;
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
 	void waitFor(final String description, final Predicate<Minecraft> condition) {
 		long deadline = System.currentTimeMillis() + TIMEOUT_MILLIS;
 		while (!this.computeOnClient(condition::test)) {
@@ -239,6 +261,11 @@ final class ClientGameTestContext {
 	/** Presses a key and holds it. */
 	void holdKey(final int keyCode) {
 		this.runOnClient(client -> this.input.pressKey(keyCode, '\0'));
+		this.waitTick();
+	}
+
+	void repeatKey(final int keyCode) {
+		this.runOnClient(client -> this.input.repeatKey(keyCode));
 		this.waitTick();
 	}
 
