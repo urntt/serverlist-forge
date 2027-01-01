@@ -1,0 +1,16 @@
+[
+  {
+    "modid": "serverlist",
+    "name": "serverlist",
+    "description": "Makes the multiplayer server list more usable: drag-and-drop reordering, edit and delete shortcuts, search, faster pings, quick access from the pause menu, reconnecting by button or automatically, actions after joining a server, and a shared area on the server info screen for other mods.",
+    "version": "${version}",
+    "mcversion": "${minecraft_version}",
+    "url": "https://github.com/urntt/serverlist-forge",
+    "updateUrl": "",
+    "authorList": ["urntt"],
+    "credits": "",
+    "logoFile": "assets/serverlist/icon.png",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
