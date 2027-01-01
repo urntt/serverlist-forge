@@ -309,6 +309,13 @@ final class TestSupport {
 		return value;
 	}
 
+	/** Changes a private field of a vanilla class. */
+	static void setField(final Class<?> type, final Object instance, final String name, final Object value) {
+		@SuppressWarnings("unchecked")
+		Class<Object> untyped = (Class<Object>) type;
+		ReflectionHelper.setPrivateValue(untyped, instance, value, name);
+	}
+
 	static void sleep(final long millis) {
 		try {
 			Thread.sleep(millis);

@@ -3,19 +3,26 @@ package com.urntt.serverlist.ping;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import net.minecraft.network.NetworkManager;
 
 /**
- * Adjusts the thread pool that vanilla's server list uses to ping servers.
+ * Adjusts the threads that vanilla's server list uses to ping servers.
  *
  * <p>Vanilla pings at most five servers at a time; the others wait in the queue, so a few slow or unreachable servers
  * keep the rest at "Pinging...". With the setting enabled, more pings run at once. The number of threads stays bounded,
  * no ping is ever dropped, and idle threads time out.
+ *
+ * <p>The first ping also creates the network threads that all pings share. Vanilla marks them as created before they
+ * are, so servers pinged in the meantime show "Can't connect to server." until the list is refreshed. With the setting
+ * enabled, these pings wait instead.
  */
 public final class PingerThreads {
 	/** Pings that may run at once with the setting enabled. */
 	public static final int FASTER_THREADS = 32;
 	/** How long an idle pinger thread lives with the setting enabled. */
 	private static final long IDLE_TIMEOUT_SECONDS = 30;
+
+	private static final Object NETWORK_THREADS_LOCK = new Object();
 
 	private static int vanillaThreads = -1;
 	private static long vanillaKeepAliveNanos;
@@ -46,6 +53,13 @@ public final class PingerThreads {
 			pool.allowCoreThreadTimeOut(false);
 			pool.setKeepAliveTime(vanillaKeepAliveNanos, TimeUnit.NANOSECONDS);
 			pool.setCorePoolSize(vanillaThreads);
+		}
+	}
+
+	/** Creates the network threads of the pings, or waits until the ping that is creating them is done. */
+	public static void awaitNetworkThreads() {
+		synchronized (NETWORK_THREADS_LOCK) {
+			NetworkManager.CLIENT_NIO_EVENTLOOP.getValue();
 		}
 	}
 }

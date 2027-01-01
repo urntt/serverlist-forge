@@ -16,6 +16,7 @@ This is the Minecraft 1.8.9 Forge version of [serverlist](https://github.com/urn
 - **Server list in game.** The pause menu has a Multiplayer button next to Open to LAN, which becomes half as wide to make room, and a key (unbound by default) opens the server list while playing. "Cancel" returns to where you were. Joining a server from there first leaves your current world or server, the same way the Disconnect button does (a singleplayer world is saved), and then connects.
 - **Faster, more informative pings.**
   - Vanilla pings at most five servers at a time, so a few slow or unreachable servers can keep the rest at "Pinging...". The mod pings up to 32 at a time; idle pinger threads stop after 30 seconds.
+  - The first time you open the list after starting the game, vanilla can show servers as "Can't connect to server." although they are online, until you refresh. With the mod, they answer right away.
   - Servers entered as IP addresses no longer trigger a reverse DNS lookup when pinged or joined, which can take several seconds on some networks.
   - Each server shows its latency in milliseconds next to its player count, colored like the signal bars.
 - **Reconnect.** After a lost connection, a Reconnect button takes you back to the same server. Automatic reconnecting is off by default. Once you turn it on, it waits for a countdown and tries again, but only when the disconnect reason contains one of your keywords, such as "timed out" or "restart" (see [Reconnecting and join actions](#reconnecting-and-join-actions)).
@@ -222,6 +223,7 @@ The mod icon is rendered from `art/icon.svg`.
 - **游戏内服务器列表**：暂停菜单的“对局域网开放”按钮缩到原来的一半宽，旁边多了一个“多人游戏”按钮；游戏中还可以用一个快捷键（默认未绑定）打开服务器列表。“取消”会回到你之前所在的地方。从这里加入服务器时，会先像“断开连接”按钮一样离开当前的世界或服务器（单人世界会被保存），然后再连接。
 - **更快、信息更丰富的 Ping**：
   - 原版最多同时 Ping 五个服务器，所以少数慢速或无法连接的服务器就会让其余服务器一直停留在“检测中…”状态。该模组最多同时 Ping 32 个服务器；空闲的 Ping 线程会在 30 秒后停止。
+  - 启动游戏后第一次打开列表时，原版可能把在线的服务器显示为“Can't connect to server.”，刷新后才恢复。使用该模组时，这些服务器会直接正常显示。
   - 以 IP 地址形式输入的服务器在 Ping 或加入时不再触发反向 DNS 查询，这种查询在某些网络上可能需要几秒钟。
   - 每个服务器会在在线人数旁边显示以毫秒为单位的延迟，颜色与信号格一致。
 - **重新连接**：连接断开后，可以用“重新连接”按钮回到同一个服务器。自动重连默认关闭；开启后，它会在倒计时结束后重试，但只在断开原因包含你设置的关键词（例如“timed out”或“重启”）时才会触发（详见[断线重连与进服动作](#断线重连与进服动作)）。

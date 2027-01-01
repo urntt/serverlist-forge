@@ -19,6 +19,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiIngameMenu;
@@ -36,6 +38,8 @@ import org.lwjgl.input.Keyboard;
  * from a list opened in game.
  */
 final class MultiplayerGameTest implements ClientGameTest {
+	/** As many as vanilla pings at once. */
+	private static final int FIRST_PINGS = 5;
 	/** One more than vanilla has threads. */
 	private static final int SLOW_SERVERS = 6;
 	private static final int VANILLA_THREADS = 5;
@@ -53,6 +57,7 @@ final class MultiplayerGameTest implements ClientGameTest {
 		TestSupport.resetConfig(this.context);
 		this.context.setWindow(TestSupport.WINDOW_WIDTH, TestSupport.WINDOW_HEIGHT, TestSupport.ROOMY_GUI_SCALE);
 		try (TestServer server = new TestServer(); TestServer other = new TestServer(); OldTestServer old = new OldTestServer()) {
+			this.checkFirstPings(server);
 			this.checkFasterPings(server);
 			this.checkReverseDns(server, old);
 			this.checkPauseMenuButton(server);
@@ -63,6 +68,43 @@ final class MultiplayerGameTest implements ClientGameTest {
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
+	}
+
+	/**
+	 * The first ping creates the network threads of all pings. In vanilla, servers pinged in the meantime look offline; with
+	 * faster pings, they all answer.
+	 */
+	private void checkFirstPings(final TestServer server) {
+		List<ServerData> servers = new ArrayList<>();
+		for (int i = 1; i <= FIRST_PINGS; i++) {
+			servers.add(server.serverData("First " + i));
+		}
+		TestSupport.saveServerData(this.context, servers);
+
+		for (boolean faster : new boolean[] {false, true}) {
+			this.context.runOnClient(client -> {
+				ServerListMod.config().setFasterServerPings(faster);
+				SlowNetworkThreads.reset();
+			});
+			GuiMultiplayer screen = TestSupport.openServerList(this.context);
+			this.context.waitFor("the end of the first pings", client -> this.firstPings(screen).allMatch(this::hasResult));
+			long failed = this.context.computeOnClient(client -> this.firstPings(screen).filter(data -> data.pingToServer < 0).count());
+			LOGGER.info("Failed pings of {} while the first one starts, faster pings {}: {}", FIRST_PINGS, faster, failed);
+			if (faster) {
+				checkEquals(0L, failed, "failed pings while the first one starts");
+			} else {
+				check(failed > 0, "without faster pings, vanilla's pings should fail while the first one starts");
+			}
+			this.context.setScreen(() -> null);
+		}
+	}
+
+	private Stream<ServerData> firstPings(final GuiMultiplayer screen) {
+		return IntStream.rangeClosed(1, FIRST_PINGS).mapToObj(i -> this.shownOnClient(screen, "First " + i));
+	}
+
+	private boolean hasResult(final ServerData data) {
+		return data.pingToServer >= 0 || String.valueOf(data.serverMOTD).endsWith("Can't connect to server.");
 	}
 
 	/**
@@ -77,7 +119,12 @@ final class MultiplayerGameTest implements ClientGameTest {
 		servers.add(server.serverData(LOCAL));
 		TestSupport.saveServerData(this.context, servers);
 
-		this.context.runOnClient(client -> ServerListMod.config().setFasterServerPings(false));
+		this.context.runOnClient(client -> {
+			ServerListMod.config().setFasterServerPings(false);
+			PingerThreads.configure(pinger(), false);
+		});
+		// Idle threads of earlier pings could still take a ping before they stop.
+		this.context.waitFor("the end of the additional threads", client -> pinger().getPoolSize() <= VANILLA_THREADS);
 		SlowServers.hold();
 		GuiMultiplayer vanilla = TestSupport.openServerList(this.context);
 		this.context.waitTicks(TestSupport.NOTHING_HAPPENS_TICKS);
@@ -98,8 +145,11 @@ final class MultiplayerGameTest implements ClientGameTest {
 	}
 
 	private int pingerThreads() {
-		return this.context.computeOnClient(
-				client -> TestSupport.<ThreadPoolExecutor>field(ServerListEntryNormal.class, null, "field_148302_b").getCorePoolSize());
+		return this.context.computeOnClient(client -> pinger().getCorePoolSize());
+	}
+
+	private static ThreadPoolExecutor pinger() {
+		return TestSupport.field(ServerListEntryNormal.class, null, "field_148302_b");
 	}
 
 	private ServerData shown(final GuiMultiplayer screen, final String name) {
