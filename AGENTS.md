@@ -112,13 +112,16 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - `ClientGameTestContext.atSpeed` makes the client run more ticks per second, to shorten countdowns. Do not use it where the test compares times.
 - Vanilla 1.8.9 can never show the answer to its ping for old versions, because it releases the request twice and closes the connection. The tests only check that this ping is sent.
 - To check that the tests can fail, break one feature at a time (for example remove a mixin from `mixins.serverlist.json`), run its group, confirm the expected assertion fails, and restore the code.
-- Run the client game tests with `./gradlew runClientGameTest`, which starts from a fresh run directory and fails if the game exits with a non-zero code. Run them twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode and the "Open in OneConfig" button.
+- Run the client game tests with `./gradlew runClientGameTest`, which starts from a fresh run directory and fails if the game exits with a non-zero code. Run them twice: without extra mods, and with `-PoneConfigRuntime=true`, which also checks OneConfig mode and the "Open in OneConfig" button; CI does both.
 - Keep both test suites passing and extend them when behavior changes. A successful build does not prove that the mixins have the intended effect; only the client game tests do.
 - `README.md` describes how to run the tests, including on a headless machine.
 
-### Releases and changelog
+### CI, releases, and changelog
 
+- GitHub Actions (`.github/workflows/build.yml`) builds the project, runs the unit tests and the client game tests without extra mods and with OneConfig on every push and pull request, and uploads the jar and both sets of screenshots.
+- Both workflows cache Gradle's dependencies through `actions/setup-java` and share that cache. The cache key covers the Gradle files and `gradle.properties` without `mod_version`, so a release build restores what the CI build of the same commit downloaded, and a release commit reuses the cache of the commit before it.
 - Maintain `CHANGELOG.md` following [Keep a Changelog](https://keepachangelog.com/). Record every user-visible change under `Unreleased` in the same change that introduces it.
+- `.github/workflows/release.yml` builds the mod and publishes a GitHub Release for the project version, with the jar attached and the matching `CHANGELOG.md` section as release notes. It runs when a tag `v<version>` (for example `v1.0.0+1.8.9`) is pushed, or when started manually on a branch, in which case it creates that tag on the branch's latest commit. It fails if a pushed tag does not match the project version, if the changelog has no section for the version, or if the release already exists.
 - Release only when the user asks. To release, set `mod_version` in `gradle.properties`, rename `Unreleased` in `CHANGELOG.md` to `[<version>] - <YYYY-MM-DD>` above a new empty `Unreleased` section, commit, and push. Then start the release workflow on `main`. Claude Code cloud sessions cannot push tags, so start the workflow through the GitHub Actions API instead.
 
 ## Engineering principles
