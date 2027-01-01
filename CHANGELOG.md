@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each version carries the targeted Minecraft version as build metadata, for example `1.0.0+1.8.9`.
+
+## [Unreleased]
+
+### Added
+
+- Bring [serverlist](https://github.com/urntt/serverlist) to Minecraft 1.8.9 with Forge. The features match serverlist `1.2.0+26.4.1` for Fabric.
+- Reorder saved servers by dragging them in the server list. The new order is saved immediately.
+- Add rebindable shortcuts to edit a server (right mouse button by default) and to delete it (<kbd>Delete</kbd> by default). They only act inside the server list and never conflict with in-game key bindings.
+- Add a search box that filters saved servers by name or address, with <kbd>Ctrl</kbd>+<kbd>F</kbd> to jump to it. Servers cannot be reordered while a search is active.
+- Add a Multiplayer button to the pause menu, next to Open to LAN, which becomes half as wide, and a key binding (unbound by default) that open the server list while playing. Joining a server from there leaves the current world or server first.
+- Ping up to 32 servers at once instead of five, skip reverse DNS lookups for servers entered as IP addresses, and show each server's latency in milliseconds.
+- Add a Reconnect button to the screen shown after losing the connection to a server, and automatic reconnecting with a countdown, editable keywords, and a limit of attempts. Automatic reconnecting is off by default and can be set for each server. Both also work after Direct Connect and the `--server` launch argument.
+- Add join actions, which run after joining a server: send a command or chat message, use a hotbar item, or click a slot in a menu.
+- Place Done and Cancel side by side on the screen for adding and editing servers, and arrange the buttons that other mods add there, with an API for other mods.
+- Add a configuration screen, which opens from Forge's mod list or with a key binding (unbound by default), with configuration modes (**Disabled**, **Custom**, and **OneConfig**) and a switch for every feature.
+- Add optional [OneConfig](https://modrinth.com/mod/oneconfig) support for OneConfig 0.2.2, the version for Forge 1.8.9. OneConfig mode is the default and applies when OneConfig is installed. OneConfig shows the mod's page in English and the reconnect keywords as one text, separated by commas.
+- Add English and Simplified Chinese translations.

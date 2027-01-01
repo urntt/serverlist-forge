@@ -1,11 +1,353 @@
 # serverlist
 
+## English
+
+English | [中文](#中文)
+
 A client-side Forge mod for Minecraft: Java Edition 1.8.9 that makes the multiplayer server list more usable, reconnects after a lost connection, and can act for you after joining a server.
 
 This is the Minecraft 1.8.9 Forge version of [serverlist](https://github.com/urntt/serverlist), which is available for current Minecraft versions on Fabric.
 
-The mod is in development and has no release yet.
+## Features
+
+- **Drag to reorder.** Drag a saved server up or down in the server list. The new order is saved right away.
+- **Edit and delete shortcuts.** Right-click a server to edit it, or select a server and press <kbd>Delete</kbd> to delete it. Both do exactly what the Edit and Delete buttons do, including the confirmation before deleting.
+- **Search.** A search box above the buttons filters saved servers by name or address. Press <kbd>Ctrl</kbd>+<kbd>F</kbd> (<kbd>Cmd</kbd>+<kbd>F</kbd> on macOS) to jump to it. While a search is active, servers cannot be reordered, because the visible order is incomplete.
+- **Server list in game.** The pause menu has a Multiplayer button next to Open to LAN, which becomes half as wide to make room, and a key (unbound by default) opens the server list while playing. "Cancel" returns to where you were. Joining a server from there first leaves your current world or server, the same way the Disconnect button does (a singleplayer world is saved), and then connects.
+- **Faster, more informative pings.**
+  - Vanilla pings at most five servers at a time, so a few slow or unreachable servers can keep the rest at "Pinging...". The mod pings up to 32 at a time; idle pinger threads stop after 30 seconds.
+  - Servers entered as IP addresses no longer trigger a reverse DNS lookup when pinged or joined, which can take several seconds on some networks.
+  - Each server shows its latency in milliseconds next to its player count, colored like the signal bars.
+- **Reconnect.** After a lost connection, a Reconnect button takes you back to the same server. Automatic reconnecting is off by default. Once you turn it on, it waits for a countdown and tries again, but only when the disconnect reason contains one of your keywords, such as "timed out" or "restart" (see [Reconnecting and join actions](#reconnecting-and-join-actions)).
+- **Join actions.** Set actions for a server that run by themselves after you join it: send a command or a chat message, use a hotbar item, or click a slot in a menu.
+- **Room for other mods on the Edit Server Info screen.** Done and Cancel sit side by side at the bottom of the screen for adding and editing servers, which leaves room for more options above them. Mods can add their own buttons there through the mod's API, and the mod also arranges buttons that other mods place there by hand, so they no longer overlap.
+
+## Installation
+
+1. Install [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.8.9.html) for Minecraft 1.8.9.
+2. Download the jar from this repository's [Releases](https://github.com/urntt/serverlist-forge/releases) page.
+3. Put the jar into your `.minecraft/mods` folder.
+
+Optional: [OneConfig](https://modrinth.com/mod/oneconfig) 0.2.2, the version for Forge 1.8.9, can manage the settings instead (see [Settings](#settings)).
+
+## Usage
+
+### Key bindings
+
+The bindings are listed in **Options → Controls** under **Server List**:
+
+| Binding | Default | What it does |
+| --- | --- | --- |
+| Edit Server | Right mouse button | Opens Edit Server Info for the server under the cursor (mouse) or the selected server (keyboard). |
+| Delete Server | <kbd>Delete</kbd> | Asks to delete the selected server (keyboard) or the server under the cursor (mouse). |
+| Open Server List | Unbound | Opens the server list while playing. |
+| Open Server List Settings | Unbound | Opens the settings screen while playing. |
+
+Edit Server and Delete Server only work inside the server list, so they never conflict with in-game bindings on the same key, such as the right mouse button for using items.
+
+### Settings
+
+Open the settings screen with the **Config** button in Forge's mod list (**Mods**, or **Mod Options...** in the pause menu), or bind **Open Server List Settings** in the Controls screen. The button at the top of the screen selects the mode:
+
+| Mode | Effect |
+| --- | --- |
+| Disabled | Every feature is off: the server list, the pause menu and server pings work like vanilla, and the Edit Server, Delete Server and Open Server List bindings do nothing. Buttons that other mods add to the Edit Server Info screen are still arranged, because those mods rely on it. |
+| Custom | The settings on this screen apply. |
+| OneConfig (default) | The settings registered with OneConfig apply, and are changed in OneConfig. This screen shows them greyed out and links to the mod's OneConfig page. Turning the mod off on its OneConfig card works like Disabled. Only offered when OneConfig is installed. |
+
+OneConfig's page for the mod is in English only, and holds the reconnect keywords as one text, separated by commas.
+
+OneConfig mode is the default, but it needs OneConfig: without OneConfig, the mode button shows Custom and the custom settings apply. Once OneConfig is installed, OneConfig mode applies, unless you have picked another mode.
+
+In custom mode, every feature that changes vanilla behavior can be turned off. All of them are on by default, except automatic reconnecting. Settings are saved to `config/serverlist.json` as soon as you change them. The search box appears or disappears the next time the server list is opened.
+
+| Setting | Key in `serverlist.json` |
+| --- | --- |
+| Drag to Reorder | `dragToReorder` |
+| Search Box | `searchBox` |
+| Show Latency | `showPingMs` |
+| Pause Menu Button | `pauseMenuButton` |
+| Faster Pings | `fasterServerPings` |
+| Skip Reverse DNS for IPs | `skipReverseDnsForIpAddresses` |
+| Reconnect Button | `reconnectButton` |
+| Auto-Reconnect (off by default) | `autoReconnect` |
+| Delay (10 seconds; 5 to 300) | `reconnectDelaySeconds` |
+| Attempts (20; 1 to 100) | `reconnectMaxAttempts` |
+| Reconnect Keywords | `reconnectKeywords` |
+| Join Actions | `joinActions` |
+
+### Reconnecting and join actions
+
+Some servers do not allow reconnecting or acting automatically. Check a server's rules before you use these features there.
+
+**When the mod reconnects by itself.** All of these must be true:
+
+- Auto-Reconnect is on, for all servers in the settings or for this server.
+- The disconnect reason contains one of the reconnect keywords. Upper and lower case do not matter, and vanilla's own messages also match in English, whatever language the game uses. The defaults cover timeouts, broken connections and server restarts, but not kicks or bans.
+- The attempts are not used up. They count from the start again after one minute on the server.
+
+The disconnected screen shows the countdown. Press the button to reconnect right away, or stop automatic reconnecting. Leaving a server yourself never reconnects. Servers that you joined through Direct Connect or the `--server` launch argument can be reconnected to as well.
+
+**Settings for one server.** Select the server, press **Edit**, then **Auto-Reconnect & Join Actions...**:
+
+- **Auto-Reconnect** follows the mod's settings, or is always on or always off for this server.
+- **Run Join Actions** runs the actions on every join, or only after the mod reconnected automatically.
+- **Actions** run from top to bottom. Each one waits until it is possible, then for its own delay:
+
+| Action | What it does | Waits until |
+| --- | --- | --- |
+| Send Command or Chat | Sends the text. Text that starts with `/` is sent as a command. | The world is shown. |
+| Use Hotbar Item | Switches to hotbar slot 1 to 9 and uses the item once. | The slot has an item and no menu is open. |
+| Click Menu Slot | Left-clicks a slot of the open menu. Slots are counted from the top left, row by row, starting at 1. | The server opened a menu and the slot has an item. |
+
+If an action is not possible within ten seconds, it and the actions after it are skipped, and a chat message that only you can see says so. The actions run once per connection: being moved to another server of the same network does not start them again.
+
+These settings also apply when you join the same address through Direct Connect or the `--server` launch argument.
+
+The settings are saved with the server in vanilla's `servers.dat`. **Commands and messages are saved as plain text.** If you enter a password, for example in a `/login` command, do not share that file. The mod never writes the text to the game's log.
+
+## Compatibility
+
+- **Essential** has its own drag-and-drop for the server list. While it is active, it handles dragging; otherwise, this mod does. Essential's "Show to Friends" button on the Edit Server Info screen is placed in the shared area like any other mod's button.
+- **Server Pinger Fixer** and similar mods overlap with the ping features. If you use one of them, you can turn off the matching setting.
+- **Other reconnecting mods** overlap with reconnecting and join actions. Use only one of them: turn off Reconnect Button, Auto-Reconnect and Join Actions here, or remove the other mod.
+
+## For mod developers
+
+Mods can add buttons to the screen for adding and editing servers without positioning them. serverlist places them below vanilla's "Server Resource Packs" button and above Done and Cancel, which sit side by side at the bottom of the screen, and makes the area scroll when the screen is too small.
+
+Implement `com.urntt.serverlist.api.ServerInfoScreenExtension`:
+
+```java
+public final class MyServerInfoExtension implements ServerInfoScreenExtension {
+	@Override
+	public void init(ServerInfoScreenContext context) {
+		ServerData server = context.serverData();
+		GuiButton button = new GuiButton(0, 0, 0, label(server));
+		context.addRow(button, () -> {
+			toggle(server);
+			button.displayString = label(server);
+		});
+		context.onSave(() -> commit(server));
+	}
+}
+```
+
+Announce it to serverlist while your mod initializes. Forge drops the message if serverlist is not installed, and nothing else loads the class, so your mod also works without serverlist:
+
+```java
+@Mod.EventHandler
+public void init(FMLInitializationEvent event) {
+	FMLInterModComms.sendMessage("serverlist", "serverInfoScreenExtension", "com.example.MyServerInfoExtension");
+}
+```
+
+- `init` runs every time the screen is shown or resized. Create new buttons on each call.
+- `addRow(button, onPress)` adds a full-width row; `addRow(left, onLeftPress, right, onRightPress)` adds a row with two half-width buttons. serverlist sets the position, the width and the id of the buttons. Rows appear in the order of the providing mods' ids.
+- `serverData()` is the server being edited. When the player edits a server, it is vanilla's working copy: vanilla copies it into the server list when the player presses Done and discards it on Cancel.
+- `onSave` actions run when the player presses Done, before the server list is saved.
+- A button may open another screen and return. The name and address that the player typed are kept.
+
+The API lives in `com.urntt.serverlist.api` and follows the mod's Semantic Versioning. serverlist is only published on GitHub Releases, so download the jar and compile against it, for example with `modCompileOnly(files("libs/serverlist-<version>.jar"))` in a project that uses Loom.
+
+Buttons that a mod adds to the screen without the API are also arranged, as long as they sit in the screen's central column below the address field.
+
+## Development
+
+Gradle runs on the JDK version set by `gradle_jdk_version` in `gradle.properties`. It compiles and runs the mod with the Java version set by `java_version` (Java 8, which Minecraft 1.8.9 requires), and downloads that JDK automatically if it is not installed.
+
+Build the mod and run the unit tests:
+
+```bash
+./gradlew build
+```
+
+The jar is written to `build/libs/`. It includes [Mixin](https://github.com/SpongePowered/Mixin), which the mod uses to change vanilla's screens and connections and which Forge 1.8.9 does not ship.
+
+Start the game with the mod:
+
+```bash
+./gradlew runClient
+```
+
+The mod icon is rendered from `art/icon.svg`.
 
 ## License
+
+[MIT](LICENSE)
+
+## 中文
+
+[English](#english) | 中文
+
+一个适用于 Minecraft: Java Edition 1.8.9 的客户端 Forge 模组，让多人游戏服务器列表更好用，还能在断线后重新连接，并在加入服务器后替你执行动作。
+
+这是 [serverlist](https://github.com/urntt/serverlist) 的 Minecraft 1.8.9 Forge 版。当前 Minecraft 版本请使用它的 Fabric 版。
+
+## 功能
+
+- **拖动排序**：在服务器列表中上下拖动已保存的服务器即可调整顺序，新的顺序会立即保存。
+- **编辑和删除快捷操作**：右键单击服务器即可编辑它，选中服务器后按 <kbd>Delete</kbd> 即可删除它。两者的效果与“编辑”和“删除”按钮完全相同，包括删除前的确认。
+- **搜索**：按钮上方的搜索框可以按名称或地址筛选已保存的服务器。按 <kbd>Ctrl</kbd>+<kbd>F</kbd>（macOS 上为 <kbd>Cmd</kbd>+<kbd>F</kbd>）可以跳转到搜索框。搜索时无法调整服务器顺序，因为显示出来的顺序并不完整。
+- **游戏内服务器列表**：暂停菜单的“对局域网开放”按钮缩到原来的一半宽，旁边多了一个“多人游戏”按钮；游戏中还可以用一个快捷键（默认未绑定）打开服务器列表。“取消”会回到你之前所在的地方。从这里加入服务器时，会先像“断开连接”按钮一样离开当前的世界或服务器（单人世界会被保存），然后再连接。
+- **更快、信息更丰富的 Ping**：
+  - 原版最多同时 Ping 五个服务器，所以少数慢速或无法连接的服务器就会让其余服务器一直停留在“检测中…”状态。该模组最多同时 Ping 32 个服务器；空闲的 Ping 线程会在 30 秒后停止。
+  - 以 IP 地址形式输入的服务器在 Ping 或加入时不再触发反向 DNS 查询，这种查询在某些网络上可能需要几秒钟。
+  - 每个服务器会在在线人数旁边显示以毫秒为单位的延迟，颜色与信号格一致。
+- **重新连接**：连接断开后，可以用“重新连接”按钮回到同一个服务器。自动重连默认关闭；开启后，它会在倒计时结束后重试，但只在断开原因包含你设置的关键词（例如“timed out”或“重启”）时才会触发（详见[断线重连与进服动作](#断线重连与进服动作)）。
+- **进服动作**：可以为服务器设置加入后自动执行的动作：发送命令或聊天、使用快捷栏物品，或点击菜单格子。
+- **在“编辑服务器信息”界面上为其他模组留出空间**：在添加和编辑服务器的界面底部，“完成”和“取消”按钮会并排放置，从而在它们上方为更多选项留出空间。其他模组可以通过该模组的 API 在这里添加自己的按钮，该模组也会排列其他模组手动放在这里的按钮，让它们不再重叠。
+
+## 安装
+
+1. 安装适用于 Minecraft 1.8.9 的 [Minecraft Forge](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.8.9.html)。
+2. 从仓库的[发布页](https://github.com/urntt/serverlist-forge/releases)下载模组。
+3. 将下载的模组 jar 放进 `.minecraft/mods` 文件夹。
+
+可选安装：[OneConfig](https://modrinth.com/mod/oneconfig) 0.2.2（适用于 Forge 1.8.9 的版本），可以改由它管理设置（详见[设置](#设置)）。
+
+## 使用
+
+### 按键绑定
+
+这些按键绑定位于**选项 → 控制**中的**服务器列表**分类下：
+
+| 按键绑定 | 默认值 | 作用 |
+| --- | --- | --- |
+| 编辑服务器 | 鼠标右键 | 为光标下的服务器（鼠标）或选中的服务器（键盘）打开“编辑服务器信息”界面。 |
+| 删除服务器 | <kbd>Delete</kbd> | 询问是否删除选中的服务器（键盘）或光标下的服务器（鼠标）。 |
+| 打开服务器列表 | 未绑定 | 在游戏中打开服务器列表。 |
+| 打开服务器列表设置 | 未绑定 | 在游戏中打开设置界面。 |
+
+编辑服务器和删除服务器只在服务器列表中生效，因此它们不会与绑定在同一按键上的游戏内按键绑定冲突，例如用于使用物品的鼠标右键。
+
+### 设置
+
+可以在 Forge 的模组列表（标题画面的 **Mod** 按钮，或暂停菜单的 **Mod设定** 按钮）中按 **Config** 按钮打开设置界面，也可以在按键控制界面中绑定**打开服务器列表设置**来打开。界面顶部的按钮用于选择模式：
+
+| 模式 | 效果 |
+| --- | --- |
+| 未生效 | 所有功能都关闭：服务器列表、暂停菜单和服务器 Ping 都保持原版行为，编辑服务器、删除服务器和打开服务器列表这几个按键绑定也不起作用。其他模组添加到“编辑服务器信息”界面的按钮仍会被排列，因为这些模组依赖于此。 |
+| 自定义 | 使用此界面上的设置。 |
+| OneConfig（默认） | 使用在 OneConfig 中注册的设置，并在 OneConfig 中修改。此界面会以灰色显示这些设置，并链接到该模组的 OneConfig 页面。在该模组的 OneConfig 卡片上关闭模组，效果与未生效模式相同。只有安装了 OneConfig 后才能选择此模式。 |
+
+该模组的 OneConfig 页面只有英文，其中的重连关键词是一段以英文逗号分隔的文字。
+
+OneConfig 模式是默认模式，但它需要 OneConfig：未安装 OneConfig 时，模式按钮会显示自定义，并使用自定义设置。安装 OneConfig 后，除非你已经选择了其他模式，否则会使用 OneConfig 模式。
+
+在自定义模式下，每个改变原版行为的功能都可以关闭。除自动重连外，它们默认全部开启。每次修改设置时，设置都会立即保存到 `config/serverlist.json`。搜索框会在下次打开服务器列表时显示或消失。
+
+| 设置 | `serverlist.json` 中的键 |
+| --- | --- |
+| 拖动排序 | `dragToReorder` |
+| 搜索框 | `searchBox` |
+| 显示延迟 | `showPingMs` |
+| 暂停菜单按钮 | `pauseMenuButton` |
+| 更快的 Ping | `fasterServerPings` |
+| IP 地址跳过反向 DNS | `skipReverseDnsForIpAddresses` |
+| 重新连接按钮 | `reconnectButton` |
+| 自动重连（默认关闭） | `autoReconnect` |
+| 重连间隔（10 秒，可设为 5 到 300 秒） | `reconnectDelaySeconds` |
+| 重连次数（20 次，可设为 1 到 100 次） | `reconnectMaxAttempts` |
+| 重连关键词 | `reconnectKeywords` |
+| 进服动作 | `joinActions` |
+
+### 断线重连与进服动作
+
+有些服务器不允许自动重连或自动操作。在服务器上使用这些功能之前，请先了解它的规则。
+
+**何时会自动重连**：必须同时满足以下条件：
+
+- 自动重连已开启，可以在设置中为所有服务器开启，也可以只为这个服务器开启。
+- 断开原因包含任意一个重连关键词。匹配时不区分大小写；无论游戏使用哪种语言，原版自己的提示都可以用英文关键词匹配。默认的关键词包括超时、连接中断和服务器重启，不包括被踢出或封禁。
+- 重连次数还没有用完。在服务器中停留一分钟后会重新计数。
+
+断开连接的界面会显示倒计时。按下按钮可以立即重新连接，也可以停止自动重连。自己主动离开服务器时不会重连。通过“直接连接”或启动参数 `--server` 加入的服务器也可以重新连接。
+
+**单个服务器的设置**：选中服务器，依次按下**编辑**和**自动重连与进服动作…**：
+
+- **自动重连**可以跟随模组的设置，也可以让这个服务器始终开启或始终关闭。
+- **执行进服动作**决定是每次进服都执行动作，还是只在模组自动重连后执行。
+- **动作**从上到下依次执行。每个动作会先等到可以执行，再等待它自己的延迟时间：
+
+| 动作 | 作用 | 等待条件 |
+| --- | --- | --- |
+| 发送命令或聊天 | 发送文字。以 `/` 开头的文字会作为命令发送。 | 世界已显示。 |
+| 使用快捷栏物品 | 切换到快捷栏的第 1 到 9 格，并使用一次其中的物品。 | 格子中有物品，且没有打开菜单。 |
+| 点击菜单格子 | 左键点击已打开菜单中的格子。格子从左上角开始逐行编号，第一个为 1。 | 服务器打开了菜单，且格子中有物品。 |
+
+如果某个动作在十秒内无法执行，它和之后的动作都会被跳过，并在聊天栏显示一条只有你能看到的提示。每次连接只执行一次动作：在同一个服务器网络中被转移到另一个服务器时，不会重新执行。
+
+通过“直接连接”或启动参数 `--server` 进入同一个地址时，这些设置同样有效。
+
+这些设置与服务器一起保存在原版的 `servers.dat` 中。**命令和聊天内容以明文保存**，如果你填写了密码（例如在 `/login` 命令中），请不要把这个文件发给别人。模组不会把这些文字写入游戏日志。
+
+## 兼容性
+
+- **Essential** 自带服务器列表的拖放功能。它生效时由它处理拖动，否则由该模组处理。Essential 在“编辑服务器信息”界面上的“Show to Friends”按钮会像其他模组的按钮一样放在共用区域中。
+- **Server Pinger Fixer** 等模组与 Ping 相关的功能有重叠。如果你使用了其中之一，可以关闭对应的设置。
+- **其他重连模组**与断线重连和进服动作的功能有重叠。请只使用其中一个：在这里关闭重新连接按钮、自动重连和进服动作，或者移除另一个模组。
+
+## 面向模组开发者
+
+其他模组可以向添加和编辑服务器的界面添加按钮，而无需自己确定位置。serverlist 会把它们放在原版的“服务器资源包”按钮下方、“完成”和“取消”按钮上方（这两个按钮并排位于界面底部），并在界面太小时让这个区域可以滚动。
+
+实现 `com.urntt.serverlist.api.ServerInfoScreenExtension`：
+
+```java
+public final class MyServerInfoExtension implements ServerInfoScreenExtension {
+	@Override
+	public void init(ServerInfoScreenContext context) {
+		ServerData server = context.serverData();
+		GuiButton button = new GuiButton(0, 0, 0, label(server));
+		context.addRow(button, () -> {
+			toggle(server);
+			button.displayString = label(server);
+		});
+		context.onSave(() -> commit(server));
+	}
+}
+```
+
+在你的模组初始化时把它告诉 serverlist。没有安装 serverlist 时，Forge 会丢弃这条消息，也没有别的代码会加载这个类，所以你的模组在没有 serverlist 时也能正常工作：
+
+```java
+@Mod.EventHandler
+public void init(FMLInitializationEvent event) {
+	FMLInterModComms.sendMessage("serverlist", "serverInfoScreenExtension", "com.example.MyServerInfoExtension");
+}
+```
+
+- `init` 会在每次显示界面或调整界面大小时运行。每次调用时都要创建新的按钮。
+- `addRow(button, onPress)` 添加一个全宽的行；`addRow(left, onLeftPress, right, onRightPress)` 添加一个包含两个半宽按钮的行。按钮的位置、宽度和 ID 由 serverlist 设置。各行按提供它们的模组的 ID 排序。
+- `serverData()` 是正在编辑的服务器。编辑已有的服务器时，它是原版的工作副本：玩家按下“完成”时原版会把它复制到服务器列表中，按下“取消”时则会丢弃它。
+- `onSave` 操作会在玩家按下“完成”时、服务器列表保存之前运行。
+- 按钮可以打开另一个界面再返回，玩家已输入的名称和地址会保留。
+
+API 位于 `com.urntt.serverlist.api`，遵循该模组的语义化版本。serverlist 只在 GitHub Releases 上发布，因此请下载 jar 并针对它进行编译，例如在使用 Loom 的项目中使用 `modCompileOnly(files("libs/serverlist-<version>.jar"))`。
+
+其他模组不通过 API 添加到界面上的按钮也会被排列，只要它们位于界面的中间一列、地址输入框下方。
+
+## 开发
+
+Gradle 使用 `gradle.properties` 中 `gradle_jdk_version` 指定的 JDK 版本运行。它会使用 `java_version` 指定的 Java 版本（即 Minecraft 1.8.9 所需的 Java 8）编译和运行模组，如果没有安装该版本的 JDK，会自动下载。
+
+构建模组并运行单元测试：
+
+```bash
+./gradlew build
+```
+
+生成的 jar 文件位于 `build/libs/`。它包含了 [Mixin](https://github.com/SpongePowered/Mixin)：模组用它来修改原版的界面和连接，而 Forge 1.8.9 本身不带 Mixin。
+
+启动加载了该模组的游戏：
+
+```bash
+./gradlew runClient
+```
+
+模组图标由 `art/icon.svg` 渲染生成。
+
+## 许可证
 
 [MIT](LICENSE)

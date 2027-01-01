@@ -44,7 +44,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
   - Drag-and-drop reordering of saved servers in the server list, saved immediately. While it is on, dragging a saved server no longer scrolls the list, as it does in vanilla 1.8.9.
   - Rebindable "edit server" (default: right mouse button on a server) and "delete server" (default: Delete with a server selected) actions. They are exactly equivalent to selecting the server and pressing the vanilla Edit or Delete button, including the confirmation dialog. They are listed in the vanilla Controls screen and never conflict with in-game key bindings, because they only act inside the server list.
   - A search box above the footer buttons that filters saved servers by name or address (only by name while the "hide address" option is on). While a filter is active, every way of reordering (drag-and-drop, vanilla move arrows, Shift+arrow keys, other mods' drag-and-drop) is disabled, because vanilla and other mods use the visible position as the saved position.
-  - A "Multiplayer" button in a row of its own in the pause menu, above the lowest button (Disconnect, or Save and Quit to Title), and a key binding (unbound by default) that opens the server list in game. The current world stays open while the list is shown; "Cancel" returns to where the player came from. Joining a server from that list first leaves the current world like the vanilla Disconnect button (saving a singleplayer world), then connects.
+  - A "Multiplayer" button in the pause menu, in the row of the "Open to LAN" button, which becomes half as wide so that no other button moves, and a key binding (unbound by default) that opens the server list in game. The current world stays open while the list is shown; "Cancel" returns to where the player came from. Joining a server from that list first leaves the current world like the vanilla Disconnect button (saving a singleplayer world), then connects.
   - Server pings: more concurrent pings than vanilla's five (bounded, idle threads time out), no reverse DNS lookups for literal IP addresses, and the latency in milliseconds shown on each server entry.
   - A Reconnect button on the disconnected screen, for servers only (never for singleplayer worlds or Realms). It also works after joining with the `--server` launch argument.
   - Automatic reconnecting with a countdown the player can skip or stop. It requires all of these: it is on (globally or for the server), the disconnect reason contains a keyword, and attempts are left. Failed attempts go through the same check. Attempts reset only after one minute online, so a server that kicks right after joining cannot cause an endless loop. The keywords are presets that players can edit and restore; vanilla's own messages also match in English in every game language.
@@ -85,6 +85,26 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 - Configuration is hand-written without a config library: a JSON file in Forge's config directory, serialized with the Gson bundled with Minecraft. The configuration screens use vanilla widgets. Do not use Forge's `Configuration` or `GuiConfig`.
 - Code must work with the libraries bundled with Minecraft 1.8.9 (for example Guava 17 and Gson 2.2.4) and with the Java 8 language level.
 - Do not add other dependencies without the user's explicit approval.
+
+### Implementation
+
+- Language: Java only.
+- Source sets: `src/main` holds the mod and `src/test` the JUnit tests. Forge finds a development mod's assets next to its classes, so the build puts resources into the classes directory.
+- The icon is the same as urntt/serverlist's. Its source is `art/icon.svg`. `src/main/resources/assets/serverlist/icon.png` is rendered from it at 512 x 512 pixels with a transparent background; render it again whenever the SVG changes, and keep both identical to urntt/serverlist's.
+- Mixins: Mixin 0.7 has no MixinExtras, so prefer `@Inject` and the `@Modify...` injectors, and avoid `@Redirect` and `@Overwrite`, which clash with other mods' mixins. The one `@Redirect`, in `OldServerPingerMixin`, is there because vanilla only resolves the address inside of the call. Injection points in Netty need `remap = false`. Prefix handler methods and added members with `serverlist$`. Use Forge's events where they exist (`ClientEventHandler`).
+- Vanilla 1.8.9 only lets one key binding react to a key. `ServerListKeyBindings` therefore takes the bindings that only act inside the server list out of the game's own handling, so the right mouse button and Delete keep working for the bindings that use them while playing.
+- `ServerSession` is the single place that knows the current server connection, whether automatic reconnecting started it, and how long the player has been online. A proxy that moves the player to another server makes the client join again, so anything that must happen once per connection is tied to the session.
+- Vanilla closes a connection before it stores the disconnect reason, so the main thread sometimes shows a generic "Disconnected" instead. `NetworkManagerMixin` stores the reason first, because automatic reconnecting depends on it.
+- `SavedServers` finds the saved server for a connection that did not start from the list, so its settings also apply after Direct Connect and `--server`, as in current Minecraft versions.
+- `PauseMenuButton` is added after other mods have changed the pause menu. If the "Open to LAN" button is gone or not as wide as in vanilla by then, another mod uses its row, and the button is left out; the key binding still opens the server list.
+- `WorldSwitch` leaves a singleplayer world in a different order than vanilla's Disconnect button: vanilla can wait forever for the integrated server if it stops too quickly.
+- The API is announced through `FMLInterModComms`, because Forge 1.8.9 has no entrypoints for other mods. The key and the format of the message are part of the API.
+- `ui.WidgetListScreen` is the base of the mod's own screens, with rows of vanilla-style widgets in a scrolling list.
+- OneConfig 0.2.2 reads its settings from the config's fields and has no list option: the reconnect keywords are one `String` field behind `@Text`, separated by commas. The toggle on the mod's card is OneConfig's own `enabled` field. OneConfig stores its file in each of its profiles (`OneConfig/profiles/<profile>/serverlist-oneconfig.json` in the game directory), apart from the mod's own `config/serverlist.json`.
+
+### Testing
+
+- The JUnit tests in `src/test` cover what works without a running game: the configuration file (defaults, partial, damaged, and unreadable files), the configuration modes with a stand-in for OneConfig, the translations, the stored format of the per-server settings and damaged ones, which join actions are valid, the search, the keywords, the layout of the shared area, literal IP addresses, the pinger threads, the saved server of an address, and pause menus changed by other mods. `./gradlew build` runs them.
 
 ### Releases and changelog
 
