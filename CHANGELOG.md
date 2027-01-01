@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0+1.8.9] - 2027-01-01
+
 ### Added
 
 - Bring [serverlist](https://github.com/urntt/serverlist) to Minecraft 1.8.9 with Forge. The features match serverlist `1.2.0+26.4.1` for Fabric.
