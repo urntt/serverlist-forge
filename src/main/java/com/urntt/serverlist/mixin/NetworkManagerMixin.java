@@ -1,11 +1,13 @@
 package com.urntt.serverlist.mixin;
 
 import net.minecraft.network.NetworkManager;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.IChatComponent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
@@ -25,5 +27,16 @@ abstract class NetworkManagerMixin {
 			at = @At(value = "INVOKE", target = "Lio/netty/channel/Channel;close()Lio/netty/channel/ChannelFuture;", remap = false))
 	private void serverlist$storeReasonBeforeClosing(final IChatComponent reason, final CallbackInfo ci) {
 		this.terminationReason = reason;
+	}
+
+	/**
+	 * Without a reason, it was the server that closed the connection, for example because it crashed. Vanilla means to show
+	 * "End of stream" then, but drops that reason because the channel is already closed, and shows "Disconnected".
+	 */
+	@ModifyArg(
+			method = "checkDisconnected",
+			at = @At(value = "INVOKE", target = "Lnet/minecraft/network/INetHandler;onDisconnect(Lnet/minecraft/util/IChatComponent;)V", ordinal = 1))
+	private IChatComponent serverlist$nameClosedConnection(final IChatComponent disconnected) {
+		return new ChatComponentTranslation("disconnect.endOfStream");
 	}
 }

@@ -17,6 +17,10 @@ import com.urntt.serverlist.config.ReconnectRules;
 import com.urntt.serverlist.reconnect.DisconnectedScreenExt;
 import com.urntt.serverlist.reconnect.ReconnectControls;
 import com.urntt.serverlist.reconnect.ReconnectKeywords;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -44,6 +48,7 @@ final class ReconnectGameTest implements ClientGameTest {
 	private static final int DELAY_TICKS = 20 * ReconnectRules.MIN_DELAY_SECONDS;
 	/** Makes the client run this many times as many ticks, to shorten the countdowns. */
 	private static final float FAST = 5;
+	private static final int ACCEPT_TIMEOUT_MILLIS = 10_000;
 
 	private final ClientGameTestContext context;
 	private TestServer server;
@@ -60,6 +65,7 @@ final class ReconnectGameTest implements ClientGameTest {
 		this.context.runOnClient(client -> ServerListMod.config().setReconnectDelaySeconds(ReconnectRules.MIN_DELAY_SECONDS));
 		this.checkReasonStoredBeforeClosing();
 		this.checkChineseReason();
+		this.checkClosedByServer();
 		try (TestServer testServer = new TestServer()) {
 			this.server = testServer;
 			this.data = testServer.serverData("Local");
@@ -114,6 +120,31 @@ final class ReconnectGameTest implements ClientGameTest {
 					"a kick should not match the default keywords");
 		});
 		this.context.switchLanguage("en_US");
+	}
+
+	/** A server that crashes closes the connection without a reason, which vanilla shows as "Disconnected". */
+	private void checkClosedByServer() {
+		this.context.runOnClient(client -> ServerListMod.config().setAutoReconnect(true));
+		try (ServerSocket silent = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+			silent.setSoTimeout(ACCEPT_TIMEOUT_MILLIS);
+			TestSupport.connect(this.context, new ServerData(
+					"Silent", silent.getInetAddress().getHostAddress() + ":" + silent.getLocalPort(), false));
+			try (Socket connection = silent.accept()) {
+				this.context.waitTicks(10);
+				// With unread data left, closing would reset the connection instead of ending it.
+				int unread = connection.getInputStream().available();
+				checkEquals((long) unread, connection.getInputStream().skip(unread), "bytes read before closing the connection");
+			}
+			GuiDisconnected screen = waitForScreen(this.context, GuiDisconnected.class);
+			IChatComponent shown = TestSupport.field(GuiDisconnected.class, screen, "message");
+			checkEquals(this.context.computeOnClient(client -> I18n.format("disconnect.endOfStream")), shown.getUnformattedText(),
+					"reason after the server closed the connection");
+			this.checkCountdown(1, ReconnectRules.DEFAULT_MAX_ATTEMPTS);
+		} catch (IOException e) {
+			throw new AssertionError(e);
+		}
+		this.context.runOnClient(client -> ServerListMod.config().setAutoReconnect(false));
+		this.context.setScreen(GuiMainMenu::new);
 	}
 
 	/**

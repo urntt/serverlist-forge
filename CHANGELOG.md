@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Automatic reconnecting also works when the server closes the connection without a reason, for example because it crashed. The screen now shows "End of stream" instead of "Disconnected", which matches a default keyword.
+
 ## [1.0.0+1.8.9] - 2027-01-01
 
 ### Added
